@@ -1,15 +1,16 @@
 mod helpers;
 
-use helpers::{get_picodata_table, init_plugin, CLUSTER_DIR, PLUGIN_DIR, PLUGIN_NAME};
+use helpers::{
+    default_run_params, get_picodata_table, init_plugin, Cluster, CLUSTER_DIR, PLUGIN_DIR,
+    PLUGIN_NAME,
+};
 use std::{
     collections::BTreeMap,
     path::Path,
     time::{Duration, Instant},
 };
 
-use pike::cluster::run;
 use pike::cluster::Plugin;
-use pike::cluster::RunParamsBuilder;
 use pike::cluster::Tier;
 use pike::cluster::Topology;
 
@@ -42,14 +43,7 @@ fn test_pre_install_sql_execution() {
         post_install_sql: vec![],
     };
 
-    let params = RunParamsBuilder::default()
-        .topology(topology)
-        .daemon(true)
-        .plugin_path(plugin_path.to_path_buf())
-        .build()
-        .unwrap();
-
-    let _instances = run(params).expect("Cluster run failed");
+    let _cluster = Cluster::run(&default_run_params(plugin_path, topology)).unwrap();
 
     let start = Instant::now();
     let mut check_passed = false;
@@ -68,14 +62,6 @@ fn test_pre_install_sql_execution() {
 
         std::thread::sleep(Duration::from_secs(1));
     }
-
-    pike::cluster::stop(
-        &pike::cluster::StopParamsBuilder::default()
-            .plugin_path(plugin_path.to_path_buf())
-            .build()
-            .unwrap(),
-    )
-    .unwrap();
 
     assert!(
         check_passed,

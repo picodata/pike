@@ -80,7 +80,7 @@ fn test_pike_expel_running_instance_with_force() {
     let _cluster_handle = run_cluster(
         CLUSTER_START_TIMEOUT,
         TOTAL_INSTANCES,
-        CmdArguments::default(),
+        &CmdArguments::default(),
     )
     .unwrap();
 
@@ -112,7 +112,7 @@ fn test_pike_expel_running_instance_without_force_fails() {
     let _cluster_handle = run_cluster(
         CLUSTER_START_TIMEOUT,
         TOTAL_INSTANCES,
-        CmdArguments::default(),
+        &CmdArguments::default(),
     )
     .unwrap();
 
@@ -133,7 +133,7 @@ fn test_pike_expel_stopped_instance() {
     let _cluster_handle = run_cluster(
         CLUSTER_START_TIMEOUT,
         TOTAL_INSTANCES,
-        CmdArguments::default(),
+        &CmdArguments::default(),
     )
     .unwrap();
 
@@ -154,7 +154,7 @@ fn test_pike_expel_invalid_instance() {
     let _cluster_handle = run_cluster(
         CLUSTER_START_TIMEOUT,
         TOTAL_INSTANCES,
-        CmdArguments::default(),
+        &CmdArguments::default(),
     )
     .unwrap();
 

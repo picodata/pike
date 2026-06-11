@@ -1,8 +1,9 @@
 mod helpers;
 
 use helpers::{
-    build_plugin, exec_pike, get_picodata_table, init_plugin, init_plugin_with_args,
-    wait_cluster_start_completed, TestPluginInitParams, CLUSTER_DIR, PLUGIN_DIR, PLUGIN_NAME,
+    build_plugin, default_run_params, exec_pike, get_picodata_table, init_plugin,
+    init_plugin_with_args, wait_cluster_start_completed, Cluster, TestPluginInitParams,
+    CLUSTER_DIR, PLUGIN_DIR, PLUGIN_NAME,
 };
 use std::{
     collections::{BTreeMap, HashMap},
@@ -10,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use pike::cluster::{run, Plugin, RunParamsBuilder, Service, Tier, Topology};
+use pike::cluster::{Plugin, Service, Tier, Topology};
 use pike::config::PluginConfigMap;
 
 const SERVICE: &str = "example_service";
@@ -65,15 +66,6 @@ fn plugin_with_service() -> Plugin {
     }
 }
 
-fn params_builder(topology: Topology) -> RunParamsBuilder {
-    let mut builder = RunParamsBuilder::default();
-    builder
-        .topology(topology)
-        .daemon(true)
-        .plugin_path(PathBuf::from(PLUGIN_DIR));
-    builder
-}
-
 /// Waits until the plugin is enabled (it is, only if `on_start` succeeded).
 fn assert_plugin_enabled(plugin_path: &str, plugins: usize) {
     let started = wait_cluster_start_completed(plugin_path, |state| {
@@ -81,10 +73,6 @@ fn assert_plugin_enabled(plugin_path: &str, plugins: usize) {
         true
     });
     assert!(started, "plugin was not enabled, on_start probably failed");
-}
-
-fn stop() {
-    exec_pike(["stop", "--plugin-path", PLUGIN_NAME]);
 }
 
 #[test]
@@ -122,7 +110,7 @@ fn cli_run_applies_topology_config() {
 
     // Smoke check: `config apply` accepts the same file (shared SQL generator), it must not fail.
     exec_pike(["config", "apply", "--plugin-path", PLUGIN_NAME]);
-    stop();
+    exec_pike(["stop", "--plugin-path", PLUGIN_NAME]);
 }
 
 #[test]
@@ -136,14 +124,12 @@ fn run_params_builder_config_path_overrides_topology() {
         ..plugin_with_service()
     };
     let topology = topology(BTreeMap::from([(PLUGIN_NAME.to_string(), plugin)]));
-    let params = params_builder(topology)
-        .add_plugin_config(PLUGIN_NAME, PathBuf::from("plugin_config.yaml"))
-        .build()
-        .unwrap();
-    run(params).unwrap();
+    let mut builder = default_run_params(PLUGIN_DIR, topology);
+    builder.add_plugin_config(PLUGIN_NAME, PathBuf::from("plugin_config.yaml"));
+
+    let _cluster = Cluster::run(&builder).unwrap();
 
     assert_plugin_enabled(PLUGIN_DIR, 1);
-    stop();
 }
 
 #[test]
@@ -155,14 +141,12 @@ fn run_params_builder_config_map() {
         PLUGIN_NAME.to_string(),
         plugin_with_service(),
     )]));
-    let params = params_builder(topology)
-        .add_plugin_config(PLUGIN_NAME, config_map("from map"))
-        .build()
-        .unwrap();
-    run(params).unwrap();
+    let mut builder = default_run_params(PLUGIN_DIR, topology);
+    builder.add_plugin_config(PLUGIN_NAME, config_map("from map"));
+
+    let _cluster = Cluster::run(&builder).unwrap();
 
     assert_plugin_enabled(PLUGIN_DIR, 1);
-    stop();
 }
 
 /// Without `config` the service gets the defaults from `manifest.yaml.template`,
@@ -182,12 +166,11 @@ fn run_without_config_key_uses_manifest_defaults() {
         PLUGIN_NAME.to_string(),
         plugin_with_service(),
     )]));
-    run(params_builder(topology).build().unwrap()).unwrap();
+    let _cluster = Cluster::run(&default_run_params(PLUGIN_DIR, topology)).unwrap();
 
     assert_plugin_enabled(PLUGIN_DIR, 1);
     let stored = get_picodata_table(Path::new(CLUSTER_DIR), "_pico_plugin_config");
     assert!(!stored.contains("from_file"), "{stored}");
-    stop();
 }
 
 #[test]
@@ -215,7 +198,7 @@ fn run_fails_early_on_invalid_config() {
             ..plugin_with_service()
         };
         let topology = topology(BTreeMap::from([(PLUGIN_NAME.to_string(), plugin)]));
-        let err = run(params_builder(topology).build().unwrap()).unwrap_err();
+        let err = Cluster::run(&default_run_params(PLUGIN_DIR, topology)).unwrap_err();
         let msg = format!("{err:#}");
         assert!(msg.contains(expected_err), "{msg}");
 
@@ -268,8 +251,7 @@ fn run_external_plugin_config_relative_to_topology() {
     topology
         .plugins
         .insert(PLUGIN_NAME.to_string(), Plugin::default());
-    run(params_builder(topology).build().unwrap()).unwrap();
+    let _cluster = Cluster::run(&default_run_params(PLUGIN_DIR, topology)).unwrap();
 
     assert_plugin_enabled(PLUGIN_DIR, 2);
-    stop();
 }

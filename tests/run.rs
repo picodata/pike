@@ -1,16 +1,16 @@
 mod helpers;
 
 use helpers::{
-    await_picodata_admin, build_plugin, cleanup_dir, exec_pike, exec_pike_in, get_picodata_table,
-    git_commit_all, git_head, init_plugin, init_plugin_with_args, init_plugin_workspace,
-    run_cluster, set_default_tier_bucket_count, unpack_build_info, wait_cluster_start_completed,
-    wait_instance_stopped,
+    await_picodata_admin, build_plugin, cleanup_dir, default_run_params, exec_pike, exec_pike_in,
+    get_picodata_table, git_commit_all, git_head, init_plugin, init_plugin_with_args,
+    init_plugin_workspace, run_cluster, set_default_tier_bucket_count, unpack_build_info,
+    wait_cluster_start_completed, wait_instance_stopped,
 };
 use helpers::{
-    ArchivedBuildInfo, CmdArguments, TestPluginInitParams, CLUSTER_DIR, DATA_DIR, LIB_EXT,
+    ArchivedBuildInfo, Cluster, CmdArguments, TestPluginInitParams, CLUSTER_DIR, DATA_DIR, LIB_EXT,
     PLUGIN_DIR, PLUGIN_NAME, TESTS_DIR,
 };
-use pike::cluster::{run, MigrationContextVar, Plugin, RunParamsBuilder, Service, Tier, Topology};
+use pike::cluster::{MigrationContextVar, Plugin, RunParamsBuilder, Service, Tier, Topology};
 use std::collections::BTreeMap;
 use std::fs::OpenOptions;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -67,7 +67,7 @@ fn test_cluster_setup_debug() {
     let _cluster_handle = run_cluster(
         Duration::from_secs(120),
         TOTAL_INSTANCES,
-        CmdArguments::default(),
+        &CmdArguments::default(),
     )
     .unwrap();
 }
@@ -79,15 +79,11 @@ fn test_cluster_setup_release() {
             .iter()
             .map(|&s| s.into())
             .collect(),
-        stop_args: ["--data-dir", "new_data_dir"]
-            .iter()
-            .map(|&s| s.into())
-            .collect(),
         ..Default::default()
     };
 
     let _cluster_handle =
-        run_cluster(Duration::from_secs(120), TOTAL_INSTANCES, run_params).unwrap();
+        run_cluster(Duration::from_secs(120), TOTAL_INSTANCES, &run_params).unwrap();
 }
 
 // Using as much command line arguments in this test as we can
@@ -113,11 +109,10 @@ fn test_cluster_daemon_and_arguments() {
             .map(|&s| s.into())
             .collect(),
         plugin_args: vec!["--workspace".to_string()],
-        ..Default::default()
     };
 
     let _cluster_handle =
-        run_cluster(Duration::from_secs(120), TOTAL_INSTANCES, run_params).unwrap();
+        run_cluster(Duration::from_secs(120), TOTAL_INSTANCES, &run_params).unwrap();
 
     // Validate each instances's PID
     for entry in fs::read_dir(Path::new(CLUSTER_DIR)).unwrap() {
@@ -171,14 +166,7 @@ fn test_topology_struct_run() {
         ..Default::default()
     };
 
-    let params = RunParamsBuilder::default()
-        .topology(topology)
-        .daemon(true)
-        .plugin_path(plugin_path.into())
-        .build()
-        .unwrap();
-
-    run(params).unwrap();
+    let _cluster = Cluster::run(&default_run_params(plugin_path, topology)).unwrap();
 
     let start = Instant::now();
     let mut cluster_started = false;
@@ -193,8 +181,6 @@ fn test_topology_struct_run() {
             break;
         }
     }
-
-    exec_pike(["stop", "--plugin-path", PLUGIN_NAME]);
 
     assert!(cluster_started);
 }
@@ -236,25 +222,12 @@ fn test_multiple_run_attempt_are_idempotent() {
         ..Default::default()
     };
 
-    let params = RunParamsBuilder::default()
-        .topology(topology)
-        .daemon(true)
-        .plugin_path(plugin_path.into())
-        .build()
-        .unwrap();
-
-    // Execute pike run twice to ensure sequential runs
-    // are idempotent.
-    for _ in 0..1 {
-        run(params.clone()).expect("Failed to run cluster");
-        assert!(wait_cluster_start_completed(plugin_path, |state| {
-            assert_eq!(state.pico_instance.matches("Online").count(), 8);
-            assert!(state.pico_plugin.contains("true"));
-            true
-        }));
-    }
-
-    exec_pike(["stop", "--plugin-path", PLUGIN_NAME]);
+    let _cluster = Cluster::run(&default_run_params(plugin_path, topology)).unwrap();
+    assert!(wait_cluster_start_completed(plugin_path, |state| {
+        assert_eq!(state.pico_instance.matches("Online").count(), 8);
+        assert!(state.pico_plugin.contains("true"));
+        true
+    }));
 }
 
 #[test]
@@ -288,14 +261,7 @@ fn test_cluster_failure() {
         ..Default::default()
     };
 
-    let params = RunParamsBuilder::default()
-        .topology(topology)
-        .daemon(true)
-        .plugin_path(plugin_path.into())
-        .build()
-        .unwrap();
-
-    let cluster_status = run(params);
+    let cluster_status = Cluster::run(&default_run_params(plugin_path, topology));
     assert!(cluster_status.is_err(), "Expected migration error");
 
     let err = cluster_status.unwrap_err();
@@ -326,14 +292,7 @@ fn test_topology_struct_one_tier() {
         ..Default::default()
     };
 
-    let params = RunParamsBuilder::default()
-        .topology(topology)
-        .daemon(true)
-        .plugin_path(plugin_path.into())
-        .build()
-        .unwrap();
-
-    run(params).unwrap();
+    let _cluster = Cluster::run(&default_run_params(plugin_path, topology)).unwrap();
 
     let start = Instant::now();
     let mut cluster_started = false;
@@ -348,8 +307,6 @@ fn test_topology_struct_one_tier() {
             break;
         }
     }
-
-    exec_pike(["stop", "--plugin-path", PLUGIN_NAME]);
 
     assert!(cluster_started);
 }
@@ -373,14 +330,7 @@ fn test_topology_struct_run_no_plugin() {
         ..Default::default()
     };
 
-    let params = RunParamsBuilder::default()
-        .topology(topology)
-        .daemon(true)
-        .plugin_path(plugin_path.into())
-        .build()
-        .unwrap();
-
-    run(params).unwrap();
+    let _cluster = Cluster::run(&default_run_params(plugin_path, topology)).unwrap();
 
     let start = Instant::now();
     let mut cluster_started = false;
@@ -394,8 +344,6 @@ fn test_topology_struct_run_no_plugin() {
             break;
         }
     }
-
-    exec_pike(["stop", "--plugin-path", PLUGIN_NAME]);
 
     assert!(cluster_started);
 }
@@ -437,16 +385,12 @@ fn test_picodata_instance_interaction() {
         ..Default::default()
     };
 
-    let params = RunParamsBuilder::default()
-        .topology(topology)
-        .daemon(true)
-        .plugin_path(plugin_path.into())
-        .with_audit(true)
-        .build()
-        .unwrap();
+    let mut builder = default_run_params(plugin_path, topology);
+    builder.with_audit(true);
 
-    let pico_instances = run(params).unwrap();
-    let properties = pico_instances.first().unwrap().properties();
+    let cluster = Cluster::run(&builder).unwrap();
+
+    let properties = cluster.first().unwrap().properties();
     let data_dir = properties.data_dir.to_str().unwrap();
 
     assert_eq!(properties.bin_port, &3001);
@@ -460,8 +404,40 @@ fn test_picodata_instance_interaction() {
         Path::new(data_dir).join("audit.log").to_str().unwrap(),
         format!("{CLUSTER_DIR}/i1/audit.log")
     );
+}
 
-    exec_pike(["stop", "--plugin-path", PLUGIN_NAME]);
+fn single_instance_topology() -> Topology {
+    Topology {
+        tiers: BTreeMap::from([(
+            "default".to_string(),
+            Tier {
+                replicasets: 1,
+                replication_factor: 1,
+            },
+        )]),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn test_cluster_stops_on_panic() {
+    init_plugin(PLUGIN_NAME);
+    let data_dir = Path::new("panic-test");
+    let mut builder = default_run_params(PLUGIN_DIR, single_instance_topology());
+    builder
+        .data_dir(data_dir.into())
+        .disable_plugin_install(true);
+
+    let cluster = Cluster::run(&builder).unwrap();
+    let instance_dir = Path::new(PLUGIN_DIR).join(data_dir).join("cluster/i1");
+    assert!(helpers::is_instance_running(&instance_dir));
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        let _cluster = cluster;
+        panic!("simulate a failed assertion");
+    }));
+    assert!(result.is_err());
+    wait_instance_stopped(&instance_dir);
 }
 
 #[test]
@@ -477,34 +453,16 @@ fn test_cluster_on_another_loopback_address() {
         .collect();
 
     let host = Ipv4Addr::new(127, 0, 0, 2);
-    let topology = Topology {
-        tiers: BTreeMap::from([(
-            "default".to_string(),
-            Tier {
-                replicasets: 1,
-                replication_factor: 1,
-            },
-        )]),
-        ..Default::default()
-    };
-    let params = RunParamsBuilder::default()
-        .topology(topology)
-        .daemon(true)
-        .disable_plugin_install(true)
-        .plugin_path(plugin_path.into())
-        .host(Some(host))
-        .build()
-        .unwrap();
+    let mut builder = default_run_params(plugin_path, single_instance_topology());
+    builder.disable_plugin_install(true).host(Some(host));
 
-    let pico_instances = run(params).unwrap();
-    let properties = pico_instances.first().unwrap().properties();
+    let cluster = Cluster::run(&builder).unwrap();
+    let properties = cluster.first().unwrap().properties();
     assert_eq!(properties.bin_port, &3001);
     assert_eq!(properties.http_port, &8001);
     for port in [3001, 5433, 8001] {
         TcpStream::connect(SocketAddrV4::new(host, port)).unwrap();
     }
-
-    exec_pike(["stop", "--plugin-path", PLUGIN_NAME]);
 }
 
 #[test]
@@ -544,15 +502,7 @@ fn test_quickstart_pipeline() {
         ..Default::default()
     };
 
-    let params = RunParamsBuilder::default()
-        .topology(topology)
-        .daemon(true)
-        .plugin_path(quickstart_path.clone())
-        .build()
-        .unwrap();
-
-    // Run cluster and check successful plugin installation
-    run(params).unwrap();
+    let cluster = Cluster::run(&default_run_params(&quickstart_path, topology)).unwrap();
 
     let start = Instant::now();
     let mut cluster_started = false;
@@ -567,7 +517,7 @@ fn test_quickstart_pipeline() {
         }
     }
 
-    exec_pike(["stop", "--plugin-path", "quickstart"]);
+    drop(cluster);
     assert!(cluster_started);
 
     // Quickly test pack command
@@ -624,23 +574,17 @@ fn test_workspace_pipeline() {
         ..Default::default()
     };
 
-    let params = RunParamsBuilder::default()
-        .topology(topology)
-        .data_dir(Path::new(DATA_DIR).to_path_buf())
+    let mut builder = default_run_params(&workspace_path, topology);
+    builder
         .disable_plugin_install(false)
         .base_http_port(8000)
         .picodata_path(Path::new("picodata").to_path_buf())
         .base_pg_port(5432)
         .use_release(false)
         .target_dir(Path::new("./target").to_path_buf())
-        .daemon(true)
-        .disable_colors(false)
-        .plugin_path(Path::new(&workspace_path).to_path_buf())
-        .build()
-        .unwrap();
+        .disable_colors(false);
 
-    // Run cluster and check successful plugin installation
-    run(params).unwrap();
+    let cluster = Cluster::run(&builder).unwrap();
 
     let start = Instant::now();
     let mut cluster_started = false;
@@ -658,7 +602,7 @@ fn test_workspace_pipeline() {
         }
     }
 
-    exec_pike(["stop", "--plugin-path", "workspace_plugin"]);
+    drop(cluster);
     assert!(cluster_started);
 
     // Fully test pack command for proper artefacts inside archives
@@ -724,14 +668,7 @@ fn test_run_without_plugin_directory() {
         ..Default::default()
     };
 
-    let params = RunParamsBuilder::default()
-        .topology(topology)
-        .plugin_path(plugin_dir.clone())
-        .daemon(true)
-        .build()
-        .unwrap();
-
-    run(params).unwrap();
+    let _cluster = Cluster::run(&default_run_params(&plugin_dir, topology)).unwrap();
 
     let start = Instant::now();
     let mut cluster_started = false;
@@ -748,8 +685,6 @@ fn test_run_without_plugin_directory() {
         thread::sleep(Duration::from_secs(1));
     }
 
-    exec_pike(["stop", "--plugin-path", "test_run_without_plugin_directory"]);
-
     assert!(cluster_started);
 }
 
@@ -764,7 +699,7 @@ fn test_run_with_several_tiers() {
         ..Default::default()
     };
 
-    let _cluster_handle = run_cluster(Duration::from_secs(120), 6, run_params).unwrap();
+    let _cluster_handle = run_cluster(Duration::from_secs(120), 6, &run_params).unwrap();
 
     let start = Instant::now();
     let mut cluster_started = false;
@@ -847,12 +782,7 @@ fn make_ext_run_params(plugin_path: &Path, plugins: BTreeMap<String, Plugin>) ->
         ..Default::default()
     };
 
-    let mut builder = RunParamsBuilder::default();
-    builder
-        .topology(topology)
-        .daemon(true)
-        .plugin_path(plugin_path.into());
-    builder
+    default_run_params(plugin_path, topology)
 }
 
 #[test]
@@ -871,7 +801,6 @@ fn run_with_external_plugin_directory() {
     });
     build_plugin(&helpers::BuildType::Debug, "0.1.0", &ext_plugin_path);
 
-    let our_plugin_path = Path::new("./tests/tmp/test-plugin");
     let ext_plugin_path =
         Path::new("./tests/tmp_ext/external-plugin-1/target/debug/external-plugin-1");
 
@@ -884,19 +813,13 @@ fn run_with_external_plugin_directory() {
         (PLUGIN_NAME.to_string(), our_plugin),
         ("external-plugin-1".to_string(), external_plugin),
     ]);
-    let params = make_ext_run_params(our_plugin_path, plugins)
-        .build()
-        .unwrap();
+    let _cluster = Cluster::run(&make_ext_run_params(plugin_path, plugins)).unwrap();
 
-    run(params).unwrap();
-
-    let cluster_started = wait_cluster_start_completed(our_plugin_path, |state| {
+    let cluster_started = wait_cluster_start_completed(plugin_path, |state| {
         assert_eq!(state.pico_instance.matches("Online").count(), 8);
         assert_eq!(state.pico_plugin.matches("true").count(), 2);
         true
     });
-
-    exec_pike(["stop", "--plugin-path", PLUGIN_NAME]);
 
     assert!(cluster_started);
 }
@@ -935,20 +858,13 @@ fn run_with_external_plugin_archive() {
             },
         ),
     ]);
-    let params = make_ext_run_params(Path::new("./tests/tmp/test-plugin"), plugins)
-        .build()
-        .unwrap();
+    let _cluster = Cluster::run(&make_ext_run_params(plugin_path, plugins)).unwrap();
 
-    run(params).unwrap();
-
-    let cluster_started =
-        wait_cluster_start_completed(Path::new("./tests/tmp/test-plugin"), |state| {
-            assert_eq!(state.pico_instance.matches("Online").count(), 8);
-            assert_eq!(state.pico_plugin.matches("true").count(), 2);
-            true
-        });
-
-    exec_pike(["stop", "--plugin-path", PLUGIN_NAME]);
+    let cluster_started = wait_cluster_start_completed(plugin_path, |state| {
+        assert_eq!(state.pico_instance.matches("Online").count(), 8);
+        assert_eq!(state.pico_plugin.matches("true").count(), 2);
+        true
+    });
 
     assert!(cluster_started);
 }
@@ -998,17 +914,13 @@ fn run_with_external_plugin_archive_with_build_info() {
             },
         ),
     ]);
-    let params = make_ext_run_params(plugin_path, plugins).build().unwrap();
-
-    run(params).unwrap();
+    let _cluster = Cluster::run(&make_ext_run_params(plugin_path, plugins)).unwrap();
 
     let cluster_started = wait_cluster_start_completed(plugin_path, |state| {
         assert_eq!(state.pico_instance.matches("Online").count(), 8);
         assert_eq!(state.pico_plugin.matches("true").count(), 2);
         true
     });
-
-    exec_pike(["stop", "--plugin-path", PLUGIN_NAME]);
 
     assert!(cluster_started);
 }
@@ -1029,7 +941,6 @@ fn run_with_external_plugin_project() {
         ..Default::default()
     });
 
-    let our_plugin_path = Path::new("./tests/tmp/test-plugin");
     let ext_plugin_path = Path::new("./tests/tmp_ext/external-plugin-1");
 
     let plugins = BTreeMap::from([
@@ -1042,19 +953,13 @@ fn run_with_external_plugin_project() {
             },
         ),
     ]);
-    let params = make_ext_run_params(our_plugin_path, plugins)
-        .build()
-        .unwrap();
+    let _cluster = Cluster::run(&make_ext_run_params(plugin_path, plugins)).unwrap();
 
-    run(params).unwrap();
-
-    let cluster_started = wait_cluster_start_completed(our_plugin_path, |state| {
+    let cluster_started = wait_cluster_start_completed(plugin_path, |state| {
         assert_eq!(state.pico_instance.matches("Online").count(), 8);
         assert_eq!(state.pico_plugin.matches("true").count(), 2);
         true
     });
-
-    exec_pike(["stop", "--plugin-path", PLUGIN_NAME]);
 
     assert!(cluster_started);
 }
@@ -1092,17 +997,13 @@ fn run_with_external_plugin_workspace() {
             },
         ),
     ]);
-    let params = make_ext_run_params(plugin_path, plugins).build().unwrap();
-
-    run(params).unwrap();
+    let _cluster = Cluster::run(&make_ext_run_params(plugin_path, plugins)).unwrap();
 
     let cluster_started = wait_cluster_start_completed(plugin_path, |state| {
         assert_eq!(state.pico_instance.matches("Online").count(), 8);
         assert_eq!(state.pico_plugin.matches("true").count(), 3);
         true
     });
-
-    exec_pike(["stop", "--plugin-path", PLUGIN_NAME]);
 
     assert!(cluster_started);
 }
@@ -1116,7 +1017,7 @@ fn run_specific_instance() {
     let _cluster_handle = run_cluster(
         Duration::from_secs(120),
         TOTAL_INSTANCES,
-        CmdArguments::default(),
+        &CmdArguments::default(),
     )
     .unwrap();
 
@@ -1187,8 +1088,6 @@ fn run_specific_instance() {
         true
     });
 
-    exec_pike(["stop", "--plugin-path", PLUGIN_NAME]);
-
     assert!(cluster_started);
 }
 
@@ -1202,7 +1101,7 @@ fn revive_terminated_instances() {
     let _cluster_handle = run_cluster(
         Duration::from_secs(120),
         TOTAL_INSTANCES,
-        CmdArguments::default(),
+        &CmdArguments::default(),
     )
     .expect("Failed to run the cluster");
 
@@ -1225,7 +1124,6 @@ fn revive_terminated_instances() {
     });
 
     assert!(cluster_started);
-    exec_pike(["stop", "--plugin-path", PLUGIN_NAME]);
 }
 
 #[test]
@@ -1280,15 +1178,9 @@ fn run_with_env_variables() {
         pre_install_sql: vec![],
         post_install_sql: vec![],
     };
-    let params = RunParamsBuilder::default()
-        .topology(topology)
-        .daemon(true)
-        .plugin_path(plugin_path.into())
-        .build()
-        .unwrap();
+    let cluster = Cluster::run(&default_run_params(plugin_path, topology)).unwrap();
 
-    let pico_instances = run(params).unwrap();
-    let properties = pico_instances.first().unwrap().properties();
+    let properties = cluster.first().unwrap().properties();
 
     assert_eq!(properties.bin_port, &3301);
     assert_eq!(properties.http_port, &18001);
@@ -1300,8 +1192,6 @@ fn run_with_env_variables() {
         properties.data_dir.to_str().unwrap(),
         format!("{CLUSTER_DIR}/i1")
     );
-
-    exec_pike(["stop", "--plugin-path", PLUGIN_NAME]);
 }
 
 #[test]
@@ -1310,7 +1200,7 @@ fn run_with_wait_vshard_discovery() {
     let _cluster_handle = run_cluster(
         Duration::from_secs(360),
         TOTAL_INSTANCES,
-        CmdArguments {
+        &CmdArguments {
             run_args: vec![
                 "--wait-vshard-discovery".to_string(),
                 "--wait-vshard-discovery-timeout".to_string(),

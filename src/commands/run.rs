@@ -1284,6 +1284,16 @@ impl ParamsBuilder {
 }
 
 impl Params {
+    /// Plugin project directory configured for this run.
+    pub fn get_plugin_path(&self) -> &Path {
+        &self.plugin_path
+    }
+
+    /// Configured data directory, before resolving it against the plugin path.
+    pub fn get_data_dir(&self) -> &Path {
+        &self.data_dir
+    }
+
     pub fn get_build_profile(&self) -> BuildType {
         if self.use_release {
             BuildType::Release
@@ -1299,7 +1309,7 @@ impl Params {
     }
 
     pub fn get_cluster_dir(&self) -> PathBuf {
-        get_cluster_dir(&self.plugin_path, &self.data_dir)
+        get_cluster_dir(self.get_plugin_path(), self.get_data_dir())
     }
 }
 

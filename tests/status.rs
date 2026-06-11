@@ -146,7 +146,7 @@ fn default_topology() -> Topology {
 #[test]
 fn test_status_cluster_lifetime() {
     // start cluster
-    let _cluster = run_cluster(CLUSTER_START_TIMEOUT, TOTAL_INSTANCES, daemon_args()).unwrap();
+    let _cluster = run_cluster(CLUSTER_START_TIMEOUT, TOTAL_INSTANCES, &daemon_args()).unwrap();
 
     let status = status_json();
     let instances = instances_of(&status);
@@ -225,7 +225,7 @@ fn test_status_cluster_lifetime() {
 #[test]
 fn test_status_after_expel() {
     // start cluster
-    let _cluster = run_cluster(CLUSTER_START_TIMEOUT, TOTAL_INSTANCES, daemon_args()).unwrap();
+    let _cluster = run_cluster(CLUSTER_START_TIMEOUT, TOTAL_INSTANCES, &daemon_args()).unwrap();
 
     let status = status_json();
     let instances = instances_of(&status);
@@ -286,7 +286,7 @@ fn test_status_after_raft_leader_election() {
             .and_then(|instance| instance["dir"].as_str())
     }
 
-    let _cluster = run_cluster(CLUSTER_START_TIMEOUT, TOTAL_INSTANCES, daemon_args()).unwrap();
+    let _cluster = run_cluster(CLUSTER_START_TIMEOUT, TOTAL_INSTANCES, &daemon_args()).unwrap();
 
     let old_leader = leader_dir(&status_json())
         .expect("a running cluster has to have a leader")
@@ -319,7 +319,7 @@ fn test_status_after_raft_leader_election() {
 // Instances of an increased topology are considered as not started.
 #[test]
 fn test_status_replicasets_increased() {
-    let _cluster = run_cluster(CLUSTER_START_TIMEOUT, TOTAL_INSTANCES, daemon_args()).unwrap();
+    let _cluster = run_cluster(CLUSTER_START_TIMEOUT, TOTAL_INSTANCES, &daemon_args()).unwrap();
     let status = status_json();
     assert_eq!(instances_of(&status).len(), TOTAL_INSTANCES as usize);
 
@@ -355,7 +355,7 @@ fn test_status_replicasets_increased() {
 // instances themselves keep running.
 #[test]
 fn test_status_replicasets_decreased() {
-    let _cluster = run_cluster(CLUSTER_START_TIMEOUT, TOTAL_INSTANCES, daemon_args()).unwrap();
+    let _cluster = run_cluster(CLUSTER_START_TIMEOUT, TOTAL_INSTANCES, &daemon_args()).unwrap();
     let status = status_json();
     assert_eq!(instances_of(&status).len(), TOTAL_INSTANCES as usize);
 

@@ -1,8 +1,8 @@
 mod helpers;
 
 use helpers::{
-    exec_pike, get_picodata_table, init_plugin_workspace, run_cluster, CmdArguments, CLUSTER_DIR,
-    DATA_DIR, PLUGIN_DIR, TESTS_DIR,
+    default_run_params, exec_pike, get_picodata_table, init_plugin_workspace, run_cluster, Cluster,
+    CmdArguments, CLUSTER_DIR, DATA_DIR, PLUGIN_DIR, TESTS_DIR,
 };
 use rstest::rstest;
 use std::{
@@ -15,10 +15,7 @@ use std::{
     vec,
 };
 
-use pike::cluster::run;
-
 use pike::cluster::Plugin;
-use pike::cluster::RunParamsBuilder;
 use pike::cluster::Tier;
 use pike::cluster::Topology;
 use pike::config::ApplyParamsBuilder;
@@ -56,7 +53,7 @@ fn test_config_apply(#[case] params_builder: ApplyParamsBuilder) {
     let _cluster_handle = run_cluster(
         Duration::from_secs(120),
         TOTAL_INSTANCES,
-        CmdArguments::default(),
+        &CmdArguments::default(),
     )
     .unwrap();
 
@@ -82,7 +79,7 @@ fn test_corrupted_config() {
     let _cluster_handle = run_cluster(
         Duration::from_secs(120),
         TOTAL_INSTANCES,
-        CmdArguments::default(),
+        &CmdArguments::default(),
     )
     .unwrap();
 
@@ -163,15 +160,7 @@ fn test_workspace_config_apply() {
         ..Default::default()
     };
 
-    let params = RunParamsBuilder::default()
-        .topology(topology)
-        .daemon(true)
-        .plugin_path(Path::new(&workspace_path).to_path_buf())
-        .build()
-        .unwrap();
-
-    // Run cluster and check successful plugin installation
-    run(params).unwrap();
+    let _cluster = Cluster::run(&default_run_params(&workspace_path, topology)).unwrap();
 
     let start = Instant::now();
     let mut is_cluster_valid = false;
@@ -256,8 +245,6 @@ fn test_workspace_config_apply() {
     }
 
     assert!(is_cluster_valid, "Failed to apply config for one plugin");
-
-    exec_pike(["stop", "--plugin-path", "workspace_plugin"]);
 }
 
 #[test]
