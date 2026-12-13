@@ -44,7 +44,8 @@ jobs:
         uses: clechasseur/rs-clippy-check@v3
         with:
           args: --all-features --bins --examples --tests --benches -- -W clippy::all -W clippy::pedantic -D warnings
-
+      - name: Cargo deny
+        uses: EmbarkStudios/cargo-deny-action@v2
   tests:
     needs: pre_job
     if: ${{ needs.pre_job.outputs.should_skip != 'true' }}
