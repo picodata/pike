@@ -1,10 +1,10 @@
 use crate::commands::lib::{
+    logger,
     timeout::Timeout,
     {get_active_socket_path, get_cluster_dir, DEFAULT_DATA_DIR},
 };
 use crate::commands::run::INSTANCE_PID_FILENAME;
 use anyhow::{bail, Context, Result};
-use colored::Colorize;
 use derive_builder::Builder;
 use log::{info, warn};
 use nix::errno::Errno;
@@ -152,7 +152,7 @@ fn stop_instance(
         info!(
             "stopping picodata instance: {} - {}",
             link_name.to_string_lossy(),
-            "SKIPPED".yellow()
+            logger::yellow("SKIPPED")
         );
         return Ok(());
     }
@@ -164,7 +164,7 @@ fn stop_instance(
     info!(
         "stopping picodata instance: {} - {}",
         link_name.to_string_lossy(),
-        "OK".green()
+        logger::green("OK")
     );
 
     Ok(())

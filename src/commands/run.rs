@@ -3,7 +3,6 @@ mod readiness;
 use crate::commands::lib::timeout::Timeout;
 use crate::healthcheck::api::get_health_status;
 use anyhow::{anyhow, bail, Context, Result};
-use colored::Colorize;
 use derive_builder::Builder;
 use log::{error, info, warn};
 use nix::sys::signal::{kill, Signal};
@@ -33,8 +32,8 @@ use crate::commands::config::apply::{
 use crate::commands::lib::instance_info::InstanceSocketClient;
 use crate::commands::lib::{
     cargo_build, copy_directory_tree, find_active_socket_path, get_cluster_dir,
-    log_instance_skipped, log_instance_started, run_query_in_picodata_admin, spawn_picodata_admin,
-    unpack_shipping_archive,
+    log_instance_skipped, log_instance_started, logger, run_query_in_picodata_admin,
+    spawn_picodata_admin, unpack_shipping_archive,
 };
 use crate::commands::lib::{get_active_socket_path, BuildType, DEFAULT_DATA_DIR};
 use crate::commands::lib::{is_plugin_archive, is_plugin_dir, is_plugin_shipping_dir};
@@ -866,7 +865,7 @@ impl PicodataInstance {
     fn capture_logs(&mut self) -> Result<()> {
         let mut rnd = rand::rng();
         let instance_name_color = (!self.disable_colors).then(|| {
-            colored::CustomColor::new(
+            (
                 rnd.random_range(30..220),
                 rnd.random_range(30..220),
                 rnd.random_range(30..220),
@@ -877,7 +876,7 @@ impl PicodataInstance {
             let log_prefix = format!("{name}: ");
 
             instance_name_color
-                .map(|c| log_prefix.custom_color(c).to_string())
+                .map(|(r, g, b)| logger::truecolor(&log_prefix, r, g, b))
                 .unwrap_or(log_prefix)
         };
 
@@ -1605,7 +1604,7 @@ fn print_webui_url(pico_instances: &[PicodataInstance]) {
         .find(|i| !leader_name.is_empty() && i.properties().instance_name == leader_name);
     let addr = leader_instance.unwrap_or(first).http_addr();
 
-    let url = format!("http://{addr}").bold();
+    let url = logger::bold(&format!("http://{addr}"));
     println!("\nCluster is running. To open Web UI, visit:\n  {url}\n");
 }
 
