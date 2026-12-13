@@ -10,6 +10,11 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 - Changed plugin version selection to compare version numbers numerically: in lexicographic order `1.0.9` was newer than `1.0.10`
 
+### Changed
+
+- Drop the `colog` (LGPL-3.0) and `colored` (MPL-2.0) dependencies; log output is replicated with `env_logger` and hand-rolled ANSI escapes
+- Add `cargo deny` checks and a generated third-party license inventory (`cargo about`) that keep the dependency tree permissively licensed
+
 ## [6.2.1]
 
 ### Fixed

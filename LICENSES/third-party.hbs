@@ -1,0 +1,59 @@
+# Third-party licenses
+
+This file inventories the licenses of every crate in the `picodata-pike`
+dependency graph — {{len crates}} crates, the `picodata-pike` workspace root
+itself included (BSD-2-Clause, see [LICENSE](../LICENSE)). The set of
+accepted licenses is configured in [about.toml](../about.toml) and mirrors
+the `cargo deny` allow-list in [deny.toml](../deny.toml).
+
+This file is generated — do not edit it by hand. Regenerate it with:
+
+```sh
+cargo about generate LICENSES/third-party.hbs --all-features --locked --threshold 0.85 --fail -o LICENSES/third-party.md
+```
+
+and commit the result; CI (and `just license-check`) fails if the committed
+inventory drifts from a fresh regeneration.
+
+## Crates
+
+All crates of the dependency graph, in alphabetical order. The license
+expression column is the SPDX license expression each crate declares in its
+manifest; the full texts of the licenses that apply to them are in the
+[Licenses](#licenses) section, which lists every crate under the license
+text it uses.
+
+| Crate | Version | License expression |
+| --- | --- | --- |
+{{#each crates}}
+| {{{package.name}}} | {{{package.version}}} | `{{{license}}}` |
+{{/each}}
+
+## Licenses
+
+The full text of every license that applies to the dependency graph. The
+same SPDX license can appear more than once, because crates ship slightly
+different texts (for example, different copyright holders): every distinct
+text is listed separately, together with the crates it applies to. License
+identifiers link to their SPDX pages.
+
+{{#each licenses}}
+{{#unless @first}}
+
+---
+
+{{/unless}}
+{{#if first_of_kind}}
+## {{{name}}} — [{{{id}}}](https://spdx.org/licenses/{{{id}}}.html)
+
+{{/if}}
+Used by:
+
+{{#each used_by}}
+- {{{crate.name}}} {{{crate.version}}}
+{{/each}}
+
+```text
+{{{text}}}
+```
+{{/each}}
