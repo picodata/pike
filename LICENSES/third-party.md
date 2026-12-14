@@ -105,7 +105,7 @@ text it uses.
 | regex-automata | 0.4.19 | `MIT OR Apache-2.0` |
 | regex-syntax | 0.8.12 | `MIT OR Apache-2.0` |
 | relative-path | 1.9.3 | `MIT OR Apache-2.0` |
-| rstest | 0.29.0 | `MIT OR Apache-2.0` |
+| rstest | 0.29.1 | `MIT OR Apache-2.0` |
 | rstest_macros | 0.29.1 | `MIT OR Apache-2.0` |
 | rustc_version | 0.4.1 | `MIT OR Apache-2.0` |
 | rustix | 1.1.6 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` |
@@ -618,7 +618,7 @@ Software.
 
 Used by:
 
-- rstest 0.29.0
+- rstest 0.29.1
 - rstest_macros 0.29.1
 
 ```text
