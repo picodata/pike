@@ -2,53 +2,30 @@
 
 ## Making a new release
 
-1. Update master branch
+1. In GitHub Actions, open **Prepare release PR**, select **Run workflow** on
+   `master`, and enter the new version as `MAJOR.MINOR.PATCH`, for example `6.2.2`.
+2. Open the PR from the run summary. Review the version, lockfile, plugin
+   template, license inventory, and changelog, then merge after CI passes.
+3. Find the **Tests** run for the merge commit on `master`. Once the lint and
+   test jobs pass, CI publishes `picodata-pike` to crates.io, tags that commit,
+   creates the GitHub Release, and posts the Telegram announcement. The new
+   changelog section supplies the release notes. An empty section uses GitHub's
+   generated notes.
+4. Open the internal [plugin-docker-build-images project](https://git.picodata.io/picodata/plugin-docker-build-images/-/pipelines)
+   and run a pipeline on `main` with the default parameters.
 
-   ```shell
-   git checkout master && git pull
-   ```
+If publication or the announcement fails, use **Re-run failed jobs** on the
+**Tests** run for the release commit. Publication resumes if the crate or tag
+already exists for that commit.
 
-2. Update project version in `Cargo.toml`
+### GitHub Actions setup
 
-   ```shell
-   vim Cargo.toml
-   ```
-
-3. Update `Cargo.lock`
-
-   ```shell
-   cargo update
-   ```
-
-4. Update `CHANGELOG.md`
-
-   ```shell
-   vim CHANGELOG.md
-   ```
-
-5. Update pike version in template dependencies
-
-   ```shell
-   vim plugin_template/_Cargo.toml
-   ```
-
-6. Commit changed files
-
-   ```shell
-   git commit -m "chore: bump version" Cargo.toml Cargo.lock CHANGELOG.md plugin_template/_Cargo.toml
-   ```
-
-7. Make a new git tag
-
-   ```shell
-   git tag -a <NEW_VERSION>
-   ```
-
-8. Push all to upstream
-
-   ```shell
-   git push origin master --follow-tags
-   ```
-
-9. [Create](https://github.com/picodata/pike/releases/new) a new release specifying pushed tag
-10. Go to internal picodata [project](https://git.picodata.io/picodata/plugin-docker-build-images/-/pipelines) and run new pipeline on main branch with default parameters.
+- The release workflow uses the existing `CARGO_REGISTRY_TOKEN`, `BENDER_TOKEN`,
+  and `NOTIFICATION_GROUP` repository secrets.
+- For automatic PR checks, set the optional `RELEASE_PR_TOKEN` repository secret
+  to a fine-grained personal access token for this repository with **Contents**
+  and **Pull requests** set to **Read and write**.
+- With the built-in `GITHUB_TOKEN`, enable **Allow GitHub Actions to create and
+  approve pull requests** under **Settings → Actions → General**. Use **Approve
+  workflows to run** on the generated PR to start its checks when GitHub prompts
+  for approval. [GitHub token documentation](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs)
