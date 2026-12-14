@@ -1,0 +1,74 @@
+name: Prepare release PR
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version (MAJOR.MINOR.PATCH, e.g. 6.2.2)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: prepare-release-pr
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          token: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
+      - name: Update the version and changelog
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          python3 .github/scripts/release.py prepare "$VERSION"
+          existing_tag=$(git ls-remote --tags origin "refs/tags/$VERSION")
+          if [[ -n "$existing_tag" ]]; then
+            echo "::error::Tag $VERSION already exists."
+            exit 1
+          fi
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: '1.99'
+          cache: false
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - name: Update the lockfile and license inventory
+        run: |
+          cargo update --workspace
+          cargo about generate LICENSES/third-party.hbs --all-features --locked --threshold 0.85 --fail -o LICENSES/third-party.md
+      - name: Open the release PR
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PR_TOKEN || github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          branch="release/$VERSION"
+          url=$(gh pr list --base master --head "$branch" --state open --json url --jq '.[0].url // ""')
+          if [[ -z "$url" ]]; then
+            remote_branch=$(git ls-remote --heads origin "refs/heads/$branch")
+            if [[ -z "$remote_branch" ]]; then
+              git config user.name 'github-actions[bot]'
+              git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+              git add Cargo.toml Cargo.lock CHANGELOG.md plugin_template/_Cargo.toml LICENSES/third-party.md
+              git commit -m "chore: release $VERSION"
+              git push origin "HEAD:refs/heads/$branch"
+            else
+              git fetch --depth=1 origin "refs/heads/$branch"
+              if ! git diff --quiet FETCH_HEAD --; then
+                echo "::error::Branch $branch already exists with different release changes. Review it before retrying."
+                exit 1
+              fi
+            fi
+            url=$(gh pr create --base master --head "$branch" \
+              --title "chore: release $VERSION" \
+              --body "Prepare Pike $VERSION. Merging this PR publishes the release after CI succeeds on master.")
+          fi
+          printf 'Release PR %s\n' "$url" >> "$GITHUB_STEP_SUMMARY"
