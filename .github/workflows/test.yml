@@ -11,8 +11,21 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       should_skip: ${{ steps.skip_check.outputs.should_skip }}
+      release_version: ${{ steps.release_version.outputs.version }}
     steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Detect a version bump on master
+        if: github.event_name == 'push'
+        id: release_version
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: python3 .github/scripts/release.py detect "$BEFORE" >> "$GITHUB_OUTPUT"
       - id: skip_check
+        if: steps.release_version.outputs.version == ''
         uses: fkirc/skip-duplicate-actions@master
         with:
           skip_after_successful_duplicate: "true"
@@ -87,3 +100,17 @@ jobs:
         run: cargo test
         env:
           RUST_LOG: debug
+
+  release:
+    needs: [pre_job, lint_check, tests]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.pre_job.outputs.release_version != ''
+    permissions:
+      contents: write
+      pull-requests: read
+    uses: ./.github/workflows/release.yml
+    with:
+      version: ${{ needs.pre_job.outputs.release_version }}
+    secrets:
+      CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+      BENDER_TOKEN: ${{ secrets.BENDER_TOKEN }}
+      NOTIFICATION_GROUP: ${{ secrets.NOTIFICATION_GROUP }}
