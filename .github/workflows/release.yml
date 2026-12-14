@@ -1,28 +1,127 @@
 name: Release
 
 on:
-  release:
-    types: [released]
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+    secrets:
+      CARGO_REGISTRY_TOKEN:
+        required: true
+      BENDER_TOKEN:
+        required: true
+      NOTIFICATION_GROUP:
+        required: true
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: release-${{ inputs.version }}
 
 jobs:
-  release-crate:
-    name: release crate
+  publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    env:
+      VERSION: ${{ inputs.version }}
     steps:
+      - name: Confirm the tested commit came from the release PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # GitHub records the resulting commit SHA on the PR for every merge method.
+          prs=$(gh api --method GET --paginate "repos/$GITHUB_REPOSITORY/pulls" \
+            -f state=closed -f base=master -f head="${GITHUB_REPOSITORY_OWNER}:release/$VERSION")
+          if ! jq -se --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" \
+            'any(.[][]; .merged_at != null and .merge_commit_sha == $sha and .head.repo.full_name == $repo)' \
+            <<< "$prs" > /dev/null; then
+            echo "::error::Commit $GITHUB_SHA is not associated with a merged release/$VERSION PR."
+            exit 1
+          fi
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Verify the release version and extract notes
+        run: |
+          python3 .github/scripts/release.py notes "$VERSION" > "$RUNNER_TEMP/pike-release-notes.md"
+          tag="refs/tags/$VERSION"
+          if git show-ref --verify --quiet "$tag" && [[ $(git rev-parse "$tag^{commit}") != "$GITHUB_SHA" ]]; then
+            echo "::error::Tag $VERSION already points to a different commit."
+            exit 1
+          fi
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          toolchain: "1.99"
-          components: clippy, rustfmt
-      - run: cargo publish --locked --token ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          toolchain: '1.99'
+          cache: false
+      - name: Publish to crates.io
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          status=$(curl --silent --show-error --retry 3 --max-time 30 \
+            --user-agent "Pike release workflow ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY)" \
+            --output /dev/null --write-out '%{http_code}' \
+            "https://crates.io/api/v1/crates/picodata-pike/$VERSION")
+          case "$status" in
+            404)
+              cargo publish --locked
+              ;;
+            200)
+              archive="picodata-pike-$VERSION"
+              published_sha=$(curl --fail --silent --show-error --max-time 60 \
+                "https://static.crates.io/crates/picodata-pike/$archive.crate" \
+                | tar -xzOf - "$archive/.cargo_vcs_info.json" \
+                | jq -er 'select(.git.dirty != true) | .git.sha1 | strings')
+              if [[ "$published_sha" != "$GITHUB_SHA" ]]; then
+                echo "::error::crates.io already has $VERSION from a different commit."
+                exit 1
+              fi
+              ;;
+            *)
+              echo "::error::Could not check crates.io for $VERSION (HTTP $status)."
+              exit 1
+              ;;
+          esac
+      - name: Create the tag and GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! git show-ref --verify --quiet "refs/tags/$VERSION"; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git tag -a -m "Release $VERSION" "$VERSION" "$GITHUB_SHA"
+            git push origin "refs/tags/$VERSION"
+          fi
+          notes="$RUNNER_TEMP/pike-release-notes.md"
+          if draft=$(gh release view "$VERSION" --json isDraft --jq '.isDraft'); then
+            if [[ "$draft" == true ]]; then
+              gh release edit "$VERSION" --draft=false --verify-tag
+            fi
+          elif [[ -s "$notes" ]]; then
+            gh release create "$VERSION" --verify-tag --title "$VERSION" --notes-file "$notes"
+          else
+            gh release create "$VERSION" --verify-tag --title "$VERSION" --generate-notes
+          fi
 
-  bender-notify:
-    name: bender notify
+  announce:
+    needs: publish
     runs-on: ubuntu-latest
+    permissions: {}
     steps:
-      - run: |
-          curl \
-            -X POST \
-            -H 'Content-Type: application/json' \
-            -d '{"parse_mode": "markdown", "text": "Good news, everyone!\nWe have another perfect release of Pike! *${{ github.event.release.tag_name }}*\nOh wait, that’s not my line…\n\nhttps://github.com/picodata/pike"}' \
-            'https://api.telegram.org/bot${{ secrets.BENDER_TOKEN }}/sendMessage?chat_id=${{ secrets.NOTIFICATION_GROUP }}'
+      - name: Announce the release in Telegram
+        env:
+          VERSION: ${{ inputs.version }}
+          BENDER_TOKEN: ${{ secrets.BENDER_TOKEN }}
+          NOTIFICATION_GROUP: ${{ secrets.NOTIFICATION_GROUP }}
+        run: |
+          release_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$VERSION"
+          message=$(printf 'Good news, everyone!\nWe have another perfect release of Pike! *%s*\nOh wait, that’s not my line…\n\n%s' "$VERSION" "$release_url")
+          payload=$(jq -nc --arg chat_id "$NOTIFICATION_GROUP" --arg text "$message" \
+            '{chat_id: $chat_id, text: $text, parse_mode: "Markdown"}')
+          curl --fail --silent --show-error --max-time 30 --json "$payload" \
+            "https://api.telegram.org/bot$BENDER_TOKEN/sendMessage" | jq -e '.ok == true' > /dev/null
