@@ -1,6 +1,5 @@
 use crate::helpers::cargo_manifest::MANIFEST_TEMPLATE_NAME;
 use anyhow::{bail, Context, Result};
-use colored::Colorize;
 use flate2::bufread::GzDecoder;
 use fs_extra::dir;
 use log::info;
@@ -13,6 +12,7 @@ use std::process::{Child, Command, Stdio};
 use tar::Archive;
 
 pub mod instance_info;
+pub(crate) mod logger;
 pub mod timeout;
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -24,11 +24,11 @@ pub const LIB_EXT: &str = "dylib";
 pub const DEFAULT_DATA_DIR: &str = "./tmp/pike";
 
 pub fn log_instance_skipped(name: impl Display) {
-    info!("{name} - {}", "SKIPPED".yellow());
+    info!("{name} - {}", logger::yellow("SKIPPED"));
 }
 
 pub fn log_instance_started(name: impl Display) {
-    info!("{name} - {}", "started".green());
+    info!("{name} - {}", logger::green("started"));
 }
 
 #[derive(Clone, Copy, Debug)]

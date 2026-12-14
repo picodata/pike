@@ -1,6 +1,6 @@
 use crate::commands::{
     expel::DEFAULT_EXPEL_TIMEOUT,
-    lib::{timeout::Timeout, DEFAULT_DATA_DIR},
+    lib::{logger, timeout::Timeout, DEFAULT_DATA_DIR},
     ride,
     run::{
         DEFAULT_INSTANCE_ONLINE_TIMEOUT, DEFAULT_VSHARD_DISCOVERY_ENABLED,
@@ -498,7 +498,7 @@ fn parse_loopback(s: &str) -> Result<Ipv4Addr> {
 
 #[allow(clippy::too_many_lines)]
 fn main() -> Result<()> {
-    colog::init();
+    logger::init_logger();
     let cli = Cli::parse_from(env::args().skip(1));
 
     log::info!("pike {}", env!("CARGO_PKG_VERSION"));

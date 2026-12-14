@@ -44,6 +44,21 @@ jobs:
         uses: clechasseur/rs-clippy-check@v3
         with:
           args: --all-features --bins --examples --tests --benches -- -W clippy::all -W clippy::pedantic -D warnings
+      - name: Cargo deny
+        uses: EmbarkStudios/cargo-deny-action@v2
+      - name: Install cargo-about
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - name: Cargo about
+        run: |
+          cargo about generate LICENSES/third-party.hbs --all-features --locked --threshold 0.85 --fail -o LICENSES/third-party.md
+          if ! git diff --exit-code LICENSES/third-party.md; then
+            echo "::error::LICENSES/third-party.md is out of date. Regenerate it with"
+            echo "::error::cargo about generate LICENSES/third-party.hbs --all-features --locked --threshold 0.85 --fail -o LICENSES/third-party.md"
+            echo "::error::and commit the result (locally the same check runs via: just license-check)"
+            exit 1
+          fi
 
   tests:
     needs: pre_job
