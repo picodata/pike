@@ -27,26 +27,26 @@ text it uses.
 | --- | --- | --- |
 | adler2 | 2.0.1 | `0BSD OR MIT OR Apache-2.0` |
 | aho-corasick | 1.1.5 | `Unlicense OR MIT` |
-| anstream | 1.0.0 | `MIT OR Apache-2.0` |
-| anstyle | 1.0.14 | `MIT OR Apache-2.0` |
-| anstyle-parse | 1.0.0 | `MIT OR Apache-2.0` |
-| anstyle-query | 1.1.5 | `MIT OR Apache-2.0` |
+| anstream | 1.0.1 | `MIT OR Apache-2.0` |
+| anstyle | 1.0.15 | `MIT OR Apache-2.0` |
+| anstyle-parse | 1.0.1 | `MIT OR Apache-2.0` |
+| anstyle-query | 1.1.6 | `MIT OR Apache-2.0` |
 | anyhow | 1.0.105 | `MIT OR Apache-2.0` |
 | base64 | 0.23.1 | `MIT OR Apache-2.0` |
 | bitflags | 2.13.2 | `MIT OR Apache-2.0` |
 | block2 | 0.6.2 | `MIT` |
-| bytes | 1.12.1 | `MIT` |
+| bytes | 1.12.2 | `MIT` |
 | cfg-if | 1.0.5 | `MIT OR Apache-2.0` |
 | cfg_aliases | 0.2.2 | `MIT` |
 | chacha20 | 0.10.2 | `MIT OR Apache-2.0` |
 | clap | 4.6.10 | `MIT OR Apache-2.0` |
 | clap_builder | 4.6.10 | `MIT OR Apache-2.0` |
 | clap_derive | 4.6.9 | `MIT OR Apache-2.0` |
-| clap_lex | 1.1.1 | `MIT OR Apache-2.0` |
-| colorchoice | 1.0.5 | `MIT OR Apache-2.0` |
+| clap_lex | 1.1.2 | `MIT OR Apache-2.0` |
+| colorchoice | 1.0.6 | `MIT OR Apache-2.0` |
 | constcat | 0.6.1 | `MIT OR Apache-2.0` |
-| cpufeatures | 0.3.1 | `MIT OR Apache-2.0` |
-| crc32fast | 1.5.4 | `MIT OR Apache-2.0` |
+| cpufeatures | 0.3.2 | `MIT OR Apache-2.0` |
+| crc32fast | 1.5.6 | `MIT OR Apache-2.0` |
 | ctrlc | 3.5.4 | `MIT OR Apache-2.0` |
 | darling | 0.20.11 | `MIT` |
 | darling_core | 0.20.11 | `MIT` |
@@ -55,11 +55,11 @@ text it uses.
 | derive_builder_core | 0.20.2 | `MIT OR Apache-2.0` |
 | derive_builder_macro | 0.20.2 | `MIT OR Apache-2.0` |
 | dispatch2 | 0.3.1 | `Zlib OR Apache-2.0 OR MIT` |
-| env_filter | 2.0.0 | `MIT OR Apache-2.0` |
-| env_logger | 0.11.11 | `MIT OR Apache-2.0` |
+| env_filter | 2.1.0 | `MIT OR Apache-2.0` |
+| env_logger | 0.11.13 | `MIT OR Apache-2.0` |
 | equivalent | 1.0.3 | `Apache-2.0 OR MIT` |
-| errno | 0.3.14 | `MIT OR Apache-2.0` |
-| filetime | 0.2.29 | `MIT OR Apache-2.0` |
+| errno | 0.3.15 | `MIT OR Apache-2.0` |
+| filetime | 0.2.30 | `MIT OR Apache-2.0` |
 | flate2 | 1.1.11 | `MIT OR Apache-2.0` |
 | fnv | 1.0.7 | `Apache-2.0  OR  MIT` |
 | fs_extra | 1.3.0 | `MIT` |
@@ -67,25 +67,25 @@ text it uses.
 | futures-task | 0.3.34 | `MIT OR Apache-2.0` |
 | futures-timer | 3.0.4 | `MIT OR Apache-2.0` |
 | futures-util | 0.3.34 | `MIT OR Apache-2.0` |
-| getrandom | 0.4.3 | `MIT OR Apache-2.0` |
+| getrandom | 0.4.4 | `MIT OR Apache-2.0` |
 | glob | 0.3.4 | `MIT OR Apache-2.0` |
-| hashbrown | 0.17.1 | `MIT OR Apache-2.0` |
+| hashbrown | 0.17.2 | `MIT OR Apache-2.0` |
 | heck | 0.5.0 | `MIT OR Apache-2.0` |
 | hex | 0.4.3 | `MIT OR Apache-2.0` |
-| http | 1.5.0 | `MIT OR Apache-2.0` |
+| http | 1.6.0 | `MIT OR Apache-2.0` |
 | httparse | 1.10.1 | `MIT OR Apache-2.0` |
 | ident_case | 1.0.1 | `MIT OR Apache-2.0` |
 | include_dir | 0.7.4 | `MIT` |
 | include_dir_macros | 0.7.4 | `MIT` |
-| indexmap | 2.14.2 | `Apache-2.0 OR MIT` |
+| indexmap | 2.15.0 | `Apache-2.0 OR MIT` |
 | is_terminal_polyfill | 1.70.2 | `MIT OR Apache-2.0` |
 | itoa | 1.0.19 | `MIT OR Apache-2.0` |
-| jiff | 0.2.41 | `Unlicense OR MIT` |
-| jiff-core | 0.1.4 | `Unlicense OR MIT` |
+| jiff | 1.1.1 | `Unlicense OR MIT` |
+| jiff-core | 1.1.1 | `Unlicense OR MIT` |
 | libc | 0.2.191 | `MIT OR Apache-2.0` |
 | linux-raw-sys | 0.12.1 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` |
 | log | 0.4.35 | `MIT OR Apache-2.0` |
-| memchr | 2.8.3 | `Unlicense OR MIT` |
+| memchr | 2.8.4 | `Unlicense OR MIT` |
 | minijinja | 3.1.0 | `Apache-2.0` |
 | miniz_oxide | 0.9.1 | `MIT OR Zlib OR Apache-2.0` |
 | nix | 0.32.0 | `MIT` |
@@ -99,7 +99,7 @@ text it uses.
 | procfs | 0.18.0 | `MIT OR Apache-2.0` |
 | procfs-core | 0.18.0 | `MIT OR Apache-2.0` |
 | quote | 1.0.47 | `MIT OR Apache-2.0` |
-| rand | 0.10.4 | `MIT OR Apache-2.0` |
+| rand | 0.10.5 | `MIT OR Apache-2.0` |
 | rand_core | 0.10.1 | `MIT OR Apache-2.0` |
 | regex | 1.13.2 | `MIT OR Apache-2.0` |
 | regex-automata | 0.4.19 | `MIT OR Apache-2.0` |
@@ -131,8 +131,8 @@ text it uses.
 | toml_writer | 1.2.0+spec-1.1.0 | `MIT OR Apache-2.0` |
 | unicode-ident | 1.0.27 | `(MIT OR Apache-2.0) AND Unicode-3.0` |
 | unsafe-libyaml-norway | 0.2.15 | `MIT` |
-| ureq | 3.5.2 | `MIT OR Apache-2.0` |
-| ureq-proto | 0.7.1 | `MIT OR Apache-2.0` |
+| ureq | 3.6.0 | `MIT OR Apache-2.0` |
+| ureq-proto | 0.7.2 | `MIT OR Apache-2.0` |
 | utf8-zero | 0.8.1 | `MIT OR Apache-2.0` |
 | utf8parse | 0.2.2 | `Apache-2.0 OR MIT` |
 | winnow | 1.0.5 | `MIT` |
@@ -175,7 +175,7 @@ OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 Used by:
 
-- ureq-proto 0.7.1
+- ureq-proto 0.7.2
 
 ```text
 
@@ -833,7 +833,7 @@ Used by:
 
 - constcat 0.6.1
 - minijinja 3.1.0
-- ureq 3.5.2
+- ureq 3.6.0
 
 ```text
                                  Apache License
@@ -1044,10 +1044,13 @@ Used by:
 
 Used by:
 
+- anstream 1.0.1
 - clap 4.6.10
 - clap_builder 4.6.10
 - clap_derive 4.6.9
-- clap_lex 1.1.1
+- clap_lex 1.1.2
+- env_filter 2.1.0
+- env_logger 0.11.13
 - serde_spanned 1.1.3
 - toml 1.2.3+spec-1.1.0
 - toml_datetime 1.1.3+spec-1.1.0
@@ -1265,17 +1268,14 @@ Used by:
 
 Used by:
 
-- anstream 1.0.0
-- anstyle-parse 1.0.0
-- anstyle-query 1.1.5
-- anstyle 1.0.14
-- colorchoice 1.0.5
-- crc32fast 1.5.4
+- anstyle-parse 1.0.1
+- anstyle-query 1.1.6
+- anstyle 1.0.15
+- colorchoice 1.0.6
+- crc32fast 1.5.6
 - derive_builder 0.20.2
 - derive_builder_core 0.20.2
 - derive_builder_macro 0.20.2
-- env_filter 2.0.0
-- env_logger 0.11.11
 - hex 0.4.3
 - is_terminal_polyfill 1.70.2
 - procfs-core 0.18.0
@@ -1917,7 +1917,7 @@ limitations under the License.
 
 Used by:
 
-- http 1.5.0
+- http 1.6.0
 
 ```text
                               Apache License
@@ -2132,16 +2132,16 @@ Used by:
 - bitflags 2.13.2
 - cfg-if 1.0.5
 - equivalent 1.0.3
-- errno 0.3.14
-- filetime 0.2.29
+- errno 0.3.15
+- filetime 0.2.30
 - flate2 1.1.11
 - fnv 1.0.7
 - futures-timer 3.0.4
 - glob 0.3.4
-- hashbrown 0.17.1
+- hashbrown 0.17.2
 - heck 0.5.0
 - httparse 1.10.1
-- indexmap 2.14.2
+- indexmap 2.15.0
 - linux-raw-sys 0.12.1
 - log 0.4.35
 - minijinja 3.1.0
@@ -2364,7 +2364,7 @@ limitations under the License.
 Used by:
 
 - chacha20 0.10.2
-- cpufeatures 0.3.1
+- cpufeatures 0.3.2
 
 ```text
                               Apache License
@@ -2772,7 +2772,7 @@ APPENDIX: How to apply the Apache License to your work.
 
 Used by:
 
-- getrandom 0.4.3
+- getrandom 0.4.4
 
 ```text
                               Apache License
@@ -3203,7 +3203,7 @@ Used by:
 - pin-project-lite 0.2.19
 - proc-macro2 1.0.107
 - quote 1.0.47
-- rand 0.10.4
+- rand 0.10.5
 - relative-path 1.9.3
 - ryu 1.0.23
 - semver 1.0.28
@@ -3374,7 +3374,7 @@ The `cfg_aliases!` macro uses a lot of the code from [`tectonic_cfg_support::tar
 
 Used by:
 
-- bytes 1.12.1
+- bytes 1.12.2
 
 ```text
 Copyright (c) 2018 Carl Lerche
@@ -3618,9 +3618,9 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 Used by:
 
 - aho-corasick 1.1.5
-- jiff-core 0.1.4
-- jiff 0.2.41
-- memchr 2.8.3
+- jiff-core 1.1.1
+- jiff 1.1.1
+- memchr 2.8.4
 
 ```text
 The MIT License (MIT)
