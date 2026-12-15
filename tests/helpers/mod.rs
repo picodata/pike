@@ -784,3 +784,16 @@ pub fn is_instance_running(instance_dir: &Path) -> bool {
     let socket_path = instance_dir.join("admin.sock");
     socket_path.exists() && UnixStream::connect(&socket_path).is_ok()
 }
+
+pub fn instance_name(dir_name: &str) -> String {
+    fs::read_dir(CLUSTER_DIR)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| fs::read_link(path).is_ok_and(|target| target == Path::new(dir_name)))
+        .unwrap_or_else(|| panic!("no picodata name of '{dir_name}'"))
+        .file_name()
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_owned()
+}

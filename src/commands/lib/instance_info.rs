@@ -296,4 +296,97 @@ impl<'a> InstanceSocketClient<'a> {
 
         Ok(instance_name == target_master_name)
     }
+    /// Fetches UUID of the replicaset by its picodata name.
+    pub fn replicaset_uuid_by_name(&self, replicaset_name: &str) -> Result<String> {
+        let uuid = self.get_lua_single_line_output(&format!(
+            "\\lua\n\
+            (function() \
+                local rows = pico.sql(\"SELECT uuid FROM _pico_replicaset WHERE name = ?\", {{ '{replicaset_name}' }}).rows; \
+                return rows[1] and rows[1][1] or '' \
+            end)()"
+        ))?;
+
+        if uuid.is_empty() {
+            bail!("unable to find replicaset '{replicaset_name}'");
+        }
+
+        Ok(uuid)
+    }
+
+    /// Fetches the current master instance name of the replicaset by its UUID.
+    pub fn current_master_of_replicaset(&self, replicaset_uuid: &str) -> Result<String> {
+        let master = self.get_lua_single_line_output(&format!(
+            "\\lua\n\
+            (function() \
+                local rows = pico.sql(\"SELECT current_master_name FROM _pico_replicaset WHERE uuid = ?\", {{ '{replicaset_uuid}' }}).rows; \
+                return rows[1] and rows[1][1] or '' \
+            end)()"
+        ))?;
+
+        if master.is_empty() {
+            bail!("unable to find current master for replicaset '{replicaset_uuid}'");
+        }
+
+        Ok(master)
+    }
+
+    pub fn find_available_non_master_instance(
+        &self,
+        replicaset_uuid: &str,
+    ) -> Result<Option<String>> {
+        let name = self.get_lua_single_line_output(&format!(
+            "\\lua\n\
+            (function() \
+                local insts = pico.sql(\"\
+                    SELECT i.name, i.current_state, i.target_state \
+                    FROM _pico_instance i \
+                    JOIN _pico_replicaset r ON i.replicaset_uuid = r.uuid \
+                    WHERE r.uuid = ? AND i.name != r.target_master_name\
+                \", {{ '{replicaset_uuid}' }}).rows; \
+                for _, row in ipairs(insts) do \
+                    if row[2][1] == 'Online' and row[3][1] == 'Online' then \
+                        return row[1] \
+                    end \
+                end; \
+                return '' \
+            end)()"
+        ))?;
+
+        Ok((!name.is_empty()).then_some(name))
+    }
+
+    pub fn set_target_master(&self, replicaset_uuid: &str, instance_name: &str) -> Result<()> {
+        self.get_lua_empty_output(&format!(
+            "\\lua\n\
+            (function() \
+                local res = pico.sql(\"UPDATE _pico_replicaset SET target_master_name = ? WHERE uuid = ?\", {{ '{instance_name}', '{replicaset_uuid}' }}); \
+                if res.row_count == 0 then error('replicaset not found') end \
+            end)()"
+
+        ))
+        .context("failed to set target master")
+    }
+
+    pub fn master_of_replicaset_is_changed_on_target(
+        &self,
+        instance_name: &str,
+        replicaset_uuid: &str,
+    ) -> Result<bool> {
+        self.get_parsed_lua_output(&format!(
+            "\\lua\n\
+            (function() \
+                local rows = pico.sql(\"\
+                    SELECT 1 \
+                    FROM _pico_replicaset \
+                    WHERE uuid = ? AND current_master_name = ?\
+                \", {{ '{replicaset_uuid}', '{instance_name}' }}).rows; \
+                return #rows > 0 \
+            end)()"
+        ))
+        .with_context(|| {
+            format!(
+                "unable to check whether instance '{instance_name}' is master of replicaset '{replicaset_uuid}'"
+            )
+        })
+    }
 }
