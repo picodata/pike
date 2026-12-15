@@ -1,11 +1,10 @@
 mod helpers;
 
 use helpers::{
-    exec_pike, get_picodata_query_output, is_instance_running, run_cluster, wait_instance_offline,
-    CmdArguments, CLUSTER_DIR, PLUGIN_NAME, TESTS_DIR,
+    exec_pike, get_picodata_query_output, instance_name, is_instance_running, run_cluster,
+    wait_instance_offline, CmdArguments, CLUSTER_DIR, PLUGIN_NAME, TESTS_DIR,
 };
 use std::{
-    fs,
     io::{BufRead, BufReader, Read},
     path::Path,
     process::{Command, Stdio},
@@ -44,21 +43,6 @@ fn try_expel<const N: usize>(args: [&str; N]) -> bool {
     }
 
     status.success()
-}
-
-fn instance_name(dir_name: &str) -> String {
-    let cluster_dir = Path::new(CLUSTER_DIR);
-
-    fs::read_dir(cluster_dir)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .find(|path| fs::read_link(path).is_ok_and(|target| target == Path::new(dir_name)))
-        .unwrap_or_else(|| panic!("no picodata name of '{dir_name}'"))
-        .file_name()
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .to_owned()
 }
 
 fn assert_instance_expelled(instance_name: &str) {

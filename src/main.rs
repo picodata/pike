@@ -8,6 +8,7 @@ use crate::commands::{
     },
     status::OutputFormat,
     stop::{DEFAULT_STOP_SIGNAL, DEFAULT_STOP_TIMEOUT},
+    switchover::DEFAULT_SWITCHOVER_TIMEOUT,
 };
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
@@ -244,6 +245,28 @@ enum Command {
             value_name = "TIMEOUT_SECS",
             default_value_t = DEFAULT_EXPEL_TIMEOUT,
             help = "Expel timeout in seconds"
+        )]
+        timeout: Timeout,
+    },
+    Switchover {
+        /// Name of replicaset to switch master
+        replicaset_name: String,
+        /// Path to data directory of the cluster
+        #[arg(long, value_name = "DATA_DIR", default_value = DEFAULT_DATA_DIR)]
+        data_dir: PathBuf,
+        /// Path to the plugin's project directory
+        #[arg(long, value_name = "PLUGIN_PATH", default_value = "./")]
+        plugin_path: PathBuf,
+        /// Specify path to picodata binary
+        #[arg(long, value_name = "BINARY_PATH", default_value = "picodata")]
+        picodata_path: PathBuf,
+        /// Maximum time to wait for instance to become master
+        #[arg(
+            long,
+            short,
+            value_name = "TIMEOUT_SECS",
+            default_value_t = DEFAULT_SWITCHOVER_TIMEOUT,
+            help = "Master switchover timeout in seconds"
         )]
         timeout: Timeout,
     },
@@ -604,6 +627,27 @@ fn main() -> Result<()> {
                 .build()
                 .unwrap();
             commands::expel::cmd(&params).context("failed to execute \"expel\" command")?;
+        }
+        Command::Switchover {
+            replicaset_name,
+            data_dir,
+            plugin_path,
+            picodata_path,
+            timeout,
+        } => {
+            is_required_path_exists(&plugin_path, &data_dir, CARING_PIKE, 1);
+
+            run_child_killer();
+            let params = commands::switchover::ParamsBuilder::default()
+                .replicaset_name(replicaset_name)
+                .data_dir(data_dir)
+                .plugin_path(plugin_path)
+                .picodata_path(picodata_path)
+                .timeout(timeout)
+                .build()
+                .unwrap();
+            commands::switchover::cmd(&params)
+                .context("failed to execute \"switchover\" command")?;
         }
         Command::Status { command } => match command {
             Status::Instances {

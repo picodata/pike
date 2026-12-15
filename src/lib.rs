@@ -19,6 +19,9 @@ pub mod cluster {
 
     pub use crate::commands::expel::cmd as expel;
     pub use crate::commands::expel::ParamsBuilder as ExpelParamsBuilder;
+
+    pub use crate::commands::switchover::cmd as switchover;
+    pub use crate::commands::switchover::ParamsBuilder as SwitchoverParamsBuilder;
 }
 
 pub mod config {
