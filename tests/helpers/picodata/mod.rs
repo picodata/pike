@@ -178,3 +178,16 @@ pub fn set_default_tier_bucket_count(plugin_path: &Path, bucket_count: u32) {
     let updated = config.replace(tier, &format!("{tier}      bucket_count: {bucket_count}\n"));
     fs::write(config_path, updated).unwrap();
 }
+
+pub fn current_master(replicaset: &str) -> String {
+    let query =
+        format!("SELECT current_master_name FROM _pico_replicaset WHERE name = '{replicaset}';");
+    let output = get_picodata_query_output(Path::new(CLUSTER_DIR), &query);
+
+    output
+        .lines()
+        .map(|line| line.trim().trim_matches('|').trim())
+        .find(|cell| cell.starts_with(replicaset))
+        .unwrap_or_else(|| panic!("master for '{replicaset}' not found in:\n{output}"))
+        .to_string()
+}

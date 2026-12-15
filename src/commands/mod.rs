@@ -8,3 +8,4 @@ pub(crate) mod ride;
 pub(crate) mod run;
 pub(crate) mod status;
 pub(crate) mod stop;
+pub(crate) mod switchover;
