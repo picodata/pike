@@ -7,8 +7,8 @@ mod picodata;
 pub use cli::{pike, PikeCommand, PikeOutput, PikeOutputObserver, PikeProcess};
 pub use git::{git_commit_all, git_head};
 pub use picodata::{
-    await_picodata_admin, get_picodata_query_output, get_picodata_table, instance_name,
-    is_instance_running, run_lua_on_i1, set_default_tier_bucket_count,
+    await_picodata_admin, current_master, get_picodata_query_output, get_picodata_table,
+    instance_name, is_instance_running, run_lua_on_i1, set_default_tier_bucket_count,
     wait_cluster_start_completed, wait_instance_offline, wait_instance_stopped,
     ClusterStateToCheck,
 };
