@@ -92,7 +92,7 @@ text it uses.
 | objc2 | 0.6.5 | `MIT` |
 | objc2-encode | 4.1.0 | `MIT` |
 | percent-encoding | 2.3.2 | `MIT OR Apache-2.0` |
-| picodata-pike | 6.2.1 | `BSD-2-Clause` |
+| picodata-pike | 6.2.2 | `BSD-2-Clause` |
 | pin-project-lite | 0.2.19 | `Apache-2.0 OR MIT` |
 | proc-macro-crate | 3.5.0 | `MIT OR Apache-2.0` |
 | proc-macro2 | 1.0.107 | `MIT OR Apache-2.0` |
@@ -3302,7 +3302,7 @@ limitations under the License.
 
 Used by:
 
-- picodata-pike 6.2.1
+- picodata-pike 6.2.2
 
 ```text
 BSD 2-Clause License
