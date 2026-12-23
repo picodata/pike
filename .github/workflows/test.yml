@@ -30,7 +30,8 @@ jobs:
         uses: fkirc/skip-duplicate-actions@master
         with:
           skip_after_successful_duplicate: "true"
-          paths_ignore: '["**/*.md", "**/*.svg", "**/*.png", ".gitignore"]'
+          # The generated license report must be checked even on Markdown-only changes.
+          paths_ignore: '["**/!(third-party).md", "**/*.svg", "**/*.png", ".gitignore"]'
 
   lint_check:
     needs: pre_job
@@ -66,7 +67,8 @@ jobs:
       - name: Cargo about
         run: |
           cargo about generate LICENSES/third-party.hbs --all-features --locked --threshold 0.85 --fail -o LICENSES/third-party.md
-          if ! git diff --exit-code LICENSES/third-party.md; then
+          if [[ -n $(git status --porcelain -- LICENSES/third-party.md) ]]; then
+            git diff -- LICENSES/third-party.md
             echo "::error::LICENSES/third-party.md is out of date. Regenerate it with"
             echo "::error::cargo about generate LICENSES/third-party.hbs --all-features --locked --threshold 0.85 --fail -o LICENSES/third-party.md"
             echo "::error::and commit the result (locally the same check runs via: just license-check)"
