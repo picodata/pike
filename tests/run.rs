@@ -1,9 +1,9 @@
 mod helpers;
 
 use helpers::{
-    await_picodata_admin, build_plugin, cleanup_dir, default_run_params, get_picodata_table,
-    git_commit_all, git_head, init_plugin, init_plugin_with_args, init_plugin_workspace, pike,
-    run_cluster, set_default_tier_bucket_count, unpack_build_info, wait_cluster_start_completed,
+    build_plugin, cleanup_dir, default_run_params, get_picodata_table, git_commit_all, git_head,
+    init_plugin, init_plugin_with_args, init_plugin_workspace, pike, run_cluster, run_lua_on_i1,
+    set_default_tier_bucket_count, unpack_build_info, wait_cluster_start_completed,
     wait_instance_stopped,
 };
 use helpers::{
@@ -13,7 +13,7 @@ use helpers::{
 use pike::cluster::{MigrationContextVar, Plugin, RunParamsBuilder, Service, Tier, Topology};
 use std::collections::BTreeMap;
 use std::fs::OpenOptions;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::process::ExitStatus;
@@ -1323,27 +1323,6 @@ fn run_with_wait_vshard_slow_resharding() {
         wait > IDLE_TIMEOUT * 2,
         "waiting for vshard took {wait:?}, not longer than the idle timeout"
     );
-}
-
-fn run_lua_on_i1(lua: &str) {
-    const DONE: &str = "lua chunk is done";
-    let mut admin = await_picodata_admin(Duration::from_secs(60), Path::new(CLUSTER_DIR)).unwrap();
-    admin
-        .stdin
-        .as_mut()
-        .unwrap()
-        .write_all(format!("\\lua\n{lua} return '{DONE}'\n").as_bytes())
-        .expect("Failed to write data into admin socket");
-    admin.wait().unwrap();
-
-    let mut output = String::new();
-    admin
-        .stdout
-        .take()
-        .unwrap()
-        .read_to_string(&mut output)
-        .expect("Failed to read output");
-    assert!(output.contains(DONE), "failed to run Lua on i1: {output}");
 }
 
 fn disable_router_discovery_on_i1() {
