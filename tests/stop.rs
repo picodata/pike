@@ -1,8 +1,6 @@
 mod helpers;
 
-use helpers::{
-    exec_pike, run_cluster, wait_instance_stopped, CmdArguments, CLUSTER_DIR, PLUGIN_NAME,
-};
+use helpers::{pike, run_cluster, wait_instance_stopped, CmdArguments, CLUSTER_DIR, PLUGIN_NAME};
 use std::{
     fs::{self},
     path::Path,
@@ -55,7 +53,7 @@ fn test_pike_stop_default() {
     .unwrap();
 
     // Stop picodata cluster
-    exec_pike(["stop", "--plugin-path", PLUGIN_NAME]);
+    pike(["stop", "--plugin-path", PLUGIN_NAME]).run_ok();
 
     assert_cluster_stopped(CLUSTER_STOP_TIMEOUT);
 }
@@ -70,7 +68,7 @@ fn test_pike_stop_daemon_cluster() {
         .expect("Failed to start cluster");
 
     // Stop picodata cluster
-    exec_pike(["stop", "--plugin-path", PLUGIN_NAME]);
+    pike(["stop", "--plugin-path", PLUGIN_NAME]).run_ok();
 
     assert_cluster_stopped(CLUSTER_STOP_TIMEOUT);
 }
@@ -85,7 +83,7 @@ fn test_pike_stop_sigterm_with_timeout() {
     .expect("Failed to start cluster");
 
     // Stop picodata cluster
-    exec_pike([
+    let stop_args = [
         "stop",
         "--signal",
         "SIGTERM",
@@ -93,7 +91,9 @@ fn test_pike_stop_sigterm_with_timeout() {
         "5",
         "--plugin-path",
         PLUGIN_NAME,
-    ]);
+    ];
+
+    pike(stop_args).run_ok();
 
     // A bit more than specified in --timeout.
     assert_cluster_stopped(Duration::from_secs(10));
@@ -111,13 +111,15 @@ fn test_pike_stop_of_specific_instance() {
     .unwrap();
 
     // Stop single instance in the cluster.
-    exec_pike([
+    let stop_args = [
         "stop",
         "--plugin-path",
         PLUGIN_NAME,
         "--instance-name",
         target_instance,
-    ]);
+    ];
+
+    pike(stop_args).run_ok();
 
     let cluster_dir = Path::new(CLUSTER_DIR);
     let instance_dir = cluster_dir.join(target_instance);

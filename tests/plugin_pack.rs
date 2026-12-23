@@ -1,13 +1,11 @@
 mod helpers;
 
 use helpers::{
-    cleanup_dir, exec_pike, exec_pike_in, exec_pike_with_env_in, git_commit_all, git_head,
-    init_plugin, init_plugin_with_args, init_plugin_workspace, set_current_version_of_pike,
-    unpack_build_info, ArchivedBuildInfo, BuildType, PikeLogObserver, TestPluginInitParams,
-    LIB_EXT, TESTS_DIR,
+    cleanup_dir, git_commit_all, git_head, init_plugin, init_plugin_with_args,
+    init_plugin_workspace, pike, unpack_build_info, ArchivedBuildInfo, BuildType,
+    PikeOutputObserver, TestPluginInitParams, LIB_EXT, TESTS_DIR,
 };
 use std::{
-    ffi::OsStr,
     fs::{self, OpenOptions},
     io::Write,
     path::{Path, PathBuf},
@@ -104,14 +102,16 @@ fn assert_os_suffix(file_name: &str, name: &str, version: &str) -> (String, Stri
 fn test_cargo_pack() {
     init_plugin(PACK_PLUGIN_NAME);
 
-    exec_pike([
+    let pack_args = [
         "plugin",
         "pack",
         "--plugin-path",
         PACK_PLUGIN_NAME,
         "--target-dir",
         "tmp_target",
-    ]);
+    ];
+
+    pike(pack_args).run_ok();
 
     // Hail for archive handling in Rust
     let plugin_path = Path::new(TESTS_DIR)
@@ -156,7 +156,7 @@ fn test_cargo_pack_assets() {
     .unwrap();
 
     // release build
-    exec_pike(["plugin", "pack", "--plugin-path", PACK_PLUGIN_NAME]);
+    pike(["plugin", "pack", "--plugin-path", PACK_PLUGIN_NAME]).run_ok();
 
     // check release archive
     let release_dir = pack_plugin_path.join("target").join("release");
@@ -184,13 +184,15 @@ fn test_cargo_pack_assets() {
     assert!(!mig_file_content.contains("-- test"));
 
     // debug build
-    exec_pike([
+    let debug_args = [
         "plugin",
         "pack",
         "--plugin-path",
         PACK_PLUGIN_NAME,
         "--debug",
-    ]);
+    ];
+
+    pike(debug_args).run_ok();
 
     // check debug archive
     let debug_dir = pack_plugin_path.join("target").join("debug");
@@ -229,7 +231,7 @@ fn test_cargo_pack_assets() {
         .unwrap();
     writeln!(source_config_file, "# test").unwrap();
 
-    exec_pike(["plugin", "pack", "--plugin-path", PACK_PLUGIN_NAME]);
+    pike(["plugin", "pack", "--plugin-path", PACK_PLUGIN_NAME]).run_ok();
 
     let release_dir = pack_plugin_path.join("target").join("release");
     let release_archive = find_archive(&release_dir, PACK_PLUGIN_NAME, VERSION);
@@ -267,13 +269,15 @@ fn test_custom_assets_with_targets() {
     .unwrap();
 
     // Fully test pack command for proper artifacts inside archives
-    exec_pike([
+    let pack_args = [
         "plugin",
         "pack",
         "--debug",
         "--plugin-path",
         PACK_PLUGIN_NAME,
-    ]);
+    ];
+
+    pike(pack_args).run_ok();
 
     // Check the debug archive
     let debug_dir = plugin_path.join("target").join("debug");
@@ -304,7 +308,7 @@ fn test_custom_assets_with_targets() {
         .join("lib.rs")
         .exists());
 
-    exec_pike(["plugin", "pack", "--plugin-path", PACK_PLUGIN_NAME]);
+    pike(["plugin", "pack", "--plugin-path", PACK_PLUGIN_NAME]).run_ok();
 
     // Check the release archive
     let release_dir = plugin_path.join("target").join("release");
@@ -340,7 +344,7 @@ fn test_custom_assets_with_targets() {
 fn test_no_legacy_archive_name() {
     init_plugin(PACK_PLUGIN_NAME);
 
-    exec_pike(["plugin", "pack", "--plugin-path", PACK_PLUGIN_NAME]);
+    pike(["plugin", "pack", "--plugin-path", PACK_PLUGIN_NAME]).run_ok();
 
     let release_dir = Path::new(TESTS_DIR)
         .join(PACK_PLUGIN_NAME)
@@ -371,9 +375,9 @@ fn test_workspace_pack_multiple_archives() {
 
     init_plugin_workspace(WS_NAME);
 
-    exec_pike(["plugin", "add", SUB, "--plugin-path", WS_NAME]);
+    pike(["plugin", "add", SUB, "--plugin-path", WS_NAME]).run_ok();
 
-    exec_pike(["plugin", "pack", "--plugin-path", WS_NAME]);
+    pike(["plugin", "pack", "--plugin-path", WS_NAME]).run_ok();
 
     let release_dir = Path::new(TESTS_DIR)
         .join(WS_NAME)
@@ -435,7 +439,7 @@ fn test_workspace_pack_multiple_archives() {
 fn test_os_suffix_semantics_rolling_or_variant() {
     init_plugin(PACK_PLUGIN_NAME);
 
-    exec_pike(["plugin", "pack", "--plugin-path", PACK_PLUGIN_NAME]);
+    pike(["plugin", "pack", "--plugin-path", PACK_PLUGIN_NAME]).run_ok();
 
     let release_dir = Path::new(TESTS_DIR)
         .join(PACK_PLUGIN_NAME)
@@ -486,7 +490,7 @@ impl ExpectedLogSubstrings {
     }
 }
 
-impl PikeLogObserver for ExpectedLogSubstrings {
+impl PikeOutputObserver for &mut ExpectedLogSubstrings {
     fn observe_line(&mut self, line: &str) {
         for (expected, found) in self.expected.iter().zip(&mut self.found) {
             *found |= line.contains(expected);
@@ -496,16 +500,19 @@ impl PikeLogObserver for ExpectedLogSubstrings {
 
 /// Creates the test plugin, points it to the local pike, builds it with `build_type`
 /// (so that `Cargo.lock` gets into the commit) and commits everything.
-/// After this, pike must be run from the plugin directory without `--plugin-path`.
 fn init_committed_pack_plugin(build_type: &BuildType) -> PathBuf {
     init_plugin(PACK_PLUGIN_NAME);
+
     let mut build_args = vec!["plugin", "build", "--plugin-path", PACK_PLUGIN_NAME];
     if matches!(build_type, BuildType::Release) {
         build_args.push("--release");
     }
-    exec_pike(build_args);
+
+    pike(build_args).run_ok();
+
     let plugin_dir = Path::new(TESTS_DIR).join(PACK_PLUGIN_NAME);
     git_commit_all(&plugin_dir);
+
     plugin_dir
 }
 
@@ -513,7 +520,7 @@ fn init_committed_pack_plugin(build_type: &BuildType) -> PathBuf {
 fn test_pack_build_info_clean() {
     let plugin_dir = init_committed_pack_plugin(&BuildType::Release);
 
-    exec_pike_in(["plugin", "pack"], &plugin_dir);
+    pike(["plugin", "pack"]).current_dir(&plugin_dir).run_ok();
 
     let release_dir = plugin_dir.join("target").join("release");
     let archive = find_archive(&release_dir, PACK_PLUGIN_NAME, VERSION);
@@ -549,7 +556,7 @@ fn test_pack_build_info_dirty() {
         .unwrap();
     writeln!(topology, "# build info test").unwrap();
 
-    exec_pike_in(["plugin", "pack"], &plugin_dir);
+    pike(["plugin", "pack"]).current_dir(&plugin_dir).run_ok();
 
     let release_dir = plugin_dir.join("target").join("release");
     let archive = find_archive(&release_dir, PACK_PLUGIN_NAME, VERSION);
@@ -572,11 +579,10 @@ fn test_pack_build_info_dirty() {
 fn test_pack_build_info_uncommitted_cargo_lock() {
     // Committed before the first build: `Cargo.lock` is created by the build and is not in the commit.
     init_plugin(PACK_PLUGIN_NAME);
-    set_current_version_of_pike(OsStr::new(PACK_PLUGIN_NAME));
     let plugin_dir = Path::new(TESTS_DIR).join(PACK_PLUGIN_NAME);
     git_commit_all(&plugin_dir);
 
-    exec_pike_in(["plugin", "pack"], &plugin_dir);
+    pike(["plugin", "pack"]).current_dir(&plugin_dir).run_ok();
 
     let release_dir = plugin_dir.join("target").join("release");
     let archive = find_archive(&release_dir, PACK_PLUGIN_NAME, VERSION);
@@ -599,7 +605,9 @@ fn test_pack_build_info_uncommitted_cargo_lock() {
 fn test_pack_build_info_debug() {
     let plugin_dir = init_committed_pack_plugin(&BuildType::Debug);
 
-    exec_pike_in(["plugin", "pack", "--debug"], &plugin_dir);
+    pike(["plugin", "pack", "--debug"])
+        .current_dir(&plugin_dir)
+        .run_ok();
 
     let debug_dir = plugin_dir.join("target").join("debug");
     let archive = find_archive(&debug_dir, PACK_PLUGIN_NAME, VERSION);
@@ -622,10 +630,9 @@ fn test_pack_build_info_debug() {
 fn test_pack_build_info_no_build_archive_name() {
     let plugin_dir = init_committed_pack_plugin(&BuildType::Release);
 
-    exec_pike_in(
-        ["plugin", "pack", "--no-build", "--archive-name", "custom"],
-        &plugin_dir,
-    );
+    let pack_args = ["plugin", "pack", "--no-build", "--archive-name", "custom"];
+
+    pike(pack_args).current_dir(&plugin_dir).run_ok();
 
     let release_dir = plugin_dir.join("target").join("release");
     let build_info = unpack_build_info(
@@ -649,13 +656,16 @@ fn test_pack_build_info_workspace() {
     const SUB: &str = "sub_plugin_build_info";
 
     init_plugin_workspace(WS_NAME);
-    exec_pike(["plugin", "add", SUB, "--plugin-path", WS_NAME]);
+    pike(["plugin", "add", SUB, "--plugin-path", WS_NAME]).run_ok();
+
     // Build before the commit, so that `Cargo.lock` gets into it.
-    exec_pike(["plugin", "build", "--release", "--plugin-path", WS_NAME]);
+    let build_args = ["plugin", "build", "--release", "--plugin-path", WS_NAME];
+    pike(build_args).run_ok();
+
     let ws_dir = Path::new(TESTS_DIR).join(WS_NAME);
     git_commit_all(&ws_dir);
 
-    exec_pike_in(["plugin", "pack"], &ws_dir);
+    pike(["plugin", "pack"]).current_dir(&ws_dir).run_ok();
 
     let release_dir = ws_dir.join("target").join("release");
     let expected = Some(ArchivedBuildInfo {
@@ -683,14 +693,14 @@ fn test_pack_without_git_repo() {
     // `tests/tmp` is inside the pike repository: stop git from finding it.
     let git_ceiling = Path::new(TESTS_DIR).canonicalize().unwrap();
 
-    let mut expected_log =
-        ExpectedLogSubstrings::new(&[BUILD_INFO_UNAVAILABLE, "git rev-parse failed"]);
-    exec_pike_with_env_in(
-        ["plugin", "pack", "--plugin-path", PACK_PLUGIN_NAME],
-        TESTS_DIR,
-        &[("GIT_CEILING_DIRECTORIES", git_ceiling.as_os_str())],
-        Some(&mut expected_log),
-    );
+    let expected = &[BUILD_INFO_UNAVAILABLE, "git rev-parse failed"];
+    let mut expected_log = ExpectedLogSubstrings::new(expected);
+
+    pike(["plugin", "pack", "--plugin-path", PACK_PLUGIN_NAME])
+        .env("GIT_CEILING_DIRECTORIES", git_ceiling)
+        .on_stderr(&mut expected_log)
+        .run_ok();
+
     expected_log.assert_all_found();
 
     let release_dir = Path::new(TESTS_DIR)
@@ -711,14 +721,13 @@ fn test_pack_without_git_repo() {
 fn test_pack_repo_without_commits() {
     init_plugin(PACK_PLUGIN_NAME);
 
-    let mut expected_log =
-        ExpectedLogSubstrings::new(&[BUILD_INFO_UNAVAILABLE, "repository has no commits"]);
-    exec_pike_with_env_in(
-        ["plugin", "pack", "--plugin-path", PACK_PLUGIN_NAME],
-        TESTS_DIR,
-        &[],
-        Some(&mut expected_log),
-    );
+    let expected = &[BUILD_INFO_UNAVAILABLE, "repository has no commits"];
+    let mut expected_log = ExpectedLogSubstrings::new(expected);
+
+    pike(["plugin", "pack", "--plugin-path", PACK_PLUGIN_NAME])
+        .on_stderr(&mut expected_log)
+        .run_ok();
+
     expected_log.assert_all_found();
 
     let release_dir = Path::new(TESTS_DIR)
@@ -741,7 +750,8 @@ fn test_pack_git_not_found() {
 
     // With git available the archive gets build_info.yaml, so its absence below
     // is caused only by the missing git.
-    exec_pike_in(["plugin", "pack"], &plugin_dir);
+    pike(["plugin", "pack"]).current_dir(&plugin_dir).run_ok();
+
     let release_dir = plugin_dir.join("target").join("release");
     let archive = find_archive(&release_dir, PACK_PLUGIN_NAME, VERSION);
     let build_info = unpack_build_info(
@@ -760,12 +770,10 @@ fn test_pack_git_not_found() {
     std::os::unix::fs::symlink("/usr/bin/sw_vers", path_without_git.join("sw_vers")).unwrap();
     let path_without_git = path_without_git.canonicalize().unwrap();
 
-    exec_pike_with_env_in(
-        ["plugin", "pack", "--no-build"],
-        &plugin_dir,
-        &[("PATH", path_without_git.as_os_str())],
-        None,
-    );
+    pike(["plugin", "pack", "--no-build"])
+        .current_dir(&plugin_dir)
+        .env("PATH", path_without_git)
+        .run_ok();
 
     let archive = find_archive(&release_dir, PACK_PLUGIN_NAME, VERSION);
     let build_info = unpack_build_info(

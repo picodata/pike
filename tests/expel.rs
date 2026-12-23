@@ -1,50 +1,13 @@
 mod helpers;
 
 use helpers::{
-    exec_pike, get_picodata_query_output, is_instance_running, run_cluster, wait_instance_offline,
-    CmdArguments, CLUSTER_DIR, PLUGIN_NAME, TESTS_DIR,
+    get_picodata_query_output, is_instance_running, pike, run_cluster, wait_instance_offline,
+    CmdArguments, CLUSTER_DIR, PLUGIN_NAME,
 };
-use std::{
-    fs,
-    io::{BufRead, BufReader, Read},
-    path::Path,
-    process::{Command, Stdio},
-    time::Duration,
-};
+use std::{fs, path::Path, time::Duration};
 
 const TOTAL_INSTANCES: i32 = 4;
 const CLUSTER_START_TIMEOUT: Duration = Duration::from_secs(120);
-
-fn try_expel<const N: usize>(args: [&str; N]) -> bool {
-    let root_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
-
-    let mut pike_child = Command::new(format!("{root_dir}/target/debug/cargo-pike"))
-        .arg("pike")
-        .arg("expel")
-        .args(args)
-        .args(["--plugin-path", PLUGIN_NAME])
-        .current_dir(TESTS_DIR)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("failed to execute pike");
-
-    // Pike leaves a supervisor process holding the pipes until the parent is reaped,
-    // so wait for the exit status first and only then read the output.
-    let status = pike_child.wait().unwrap();
-
-    let outputs: [Box<dyn Read + Send>; 2] = [
-        Box::new(pike_child.stdout.unwrap()),
-        Box::new(pike_child.stderr.unwrap()),
-    ];
-    for output in outputs {
-        for line in BufReader::new(output).lines() {
-            println!("{}", line.expect("failed to read pike output"));
-        }
-    }
-
-    status.success()
-}
 
 fn instance_name(dir_name: &str) -> String {
     let cluster_dir = Path::new(CLUSTER_DIR);
@@ -84,13 +47,15 @@ fn test_pike_expel_running_instance_with_force() {
     )
     .unwrap();
 
-    exec_pike([
+    let expel_args = [
         "expel",
         target_instance,
         "--force",
         "--plugin-path",
         PLUGIN_NAME,
-    ]);
+    ];
+
+    pike(expel_args).run_ok();
 
     assert!(!is_instance_running(&cluster_dir.join(target_instance)));
 
@@ -118,8 +83,19 @@ fn test_pike_expel_running_instance_without_force_fails() {
 
     // Running instance can only be expelled forcibly. Short timeout, since
     // picodata waits for the whole period before giving up.
+    let expel_args = [
+        "expel",
+        target_instance,
+        "--timeout",
+        "5",
+        "--plugin-path",
+        PLUGIN_NAME,
+    ];
+
+    let output = pike(expel_args).run();
+
     assert!(
-        !try_expel([target_instance, "--timeout", "5"]),
+        !output.status.success(),
         "expel of a running instance without --force must fail"
     );
 
@@ -137,12 +113,13 @@ fn test_pike_expel_stopped_instance() {
     )
     .unwrap();
 
-    exec_pike(["stop", "-i", target_instance, "--plugin-path", PLUGIN_NAME]);
+    let stop_args = ["stop", "-i", target_instance, "--plugin-path", PLUGIN_NAME];
+    pike(stop_args).run_ok();
 
     let instance_name = instance_name(target_instance);
     wait_instance_offline(&instance_name);
 
-    exec_pike(["expel", target_instance, "--plugin-path", PLUGIN_NAME]);
+    pike(["expel", target_instance, "--plugin-path", PLUGIN_NAME]).run_ok();
 
     assert_instance_expelled(&instance_name);
 }
@@ -159,7 +136,9 @@ fn test_pike_expel_invalid_instance() {
     .unwrap();
 
     // There is no such instance.
-    assert!(!try_expel(["unknown_instance"]));
+    let output = pike(["expel", "unknown_instance", "--plugin-path", PLUGIN_NAME]).run();
+
+    assert!(!output.status.success());
 
     // The cluster is not affected.
     for instance_name in ["i1", "i2", "i3", "i4"] {
