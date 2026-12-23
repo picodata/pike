@@ -185,8 +185,10 @@ fn test_topology_struct_run() {
     assert!(cluster_started);
 }
 
-#[test]
-fn test_multiple_run_attempt_are_idempotent() {
+#[rstest::rstest]
+#[case::daemon(true)]
+#[case::foreground(false)]
+fn test_multiple_run_attempt_are_idempotent(#[case] daemon: bool) {
     let plugin_path = Path::new(PLUGIN_DIR);
 
     init_plugin(PLUGIN_NAME);
@@ -222,12 +224,25 @@ fn test_multiple_run_attempt_are_idempotent() {
         ..Default::default()
     };
 
-    let _cluster = Cluster::run(&default_run_params(plugin_path, topology)).unwrap();
-    assert!(wait_cluster_start_completed(plugin_path, |state| {
-        assert_eq!(state.pico_instance.matches("Online").count(), 8);
-        assert!(state.pico_plugin.contains("true"));
-        true
-    }));
+    let mut builder = default_run_params(plugin_path, topology);
+    builder.daemon(daemon);
+
+    let assert_started = || {
+        assert!(wait_cluster_start_completed(plugin_path, |state| {
+            assert_eq!(state.pico_instance.matches("Online").count(), 8);
+            assert!(state.pico_plugin.contains("true"));
+            true
+        }));
+    };
+
+    let cluster = Cluster::run(&builder).unwrap();
+    assert_eq!(cluster.len(), 4);
+    assert_started();
+
+    // The first guard owns cleanup for both calls to run with the same parameters.
+    let new_instances = pike::cluster::run(builder.build().unwrap()).unwrap();
+    assert!(new_instances.is_empty(), "second run started new instances");
+    assert_started();
 }
 
 #[test]
