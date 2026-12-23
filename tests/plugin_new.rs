@@ -1,6 +1,6 @@
 mod helpers;
 
-use helpers::{cleanup_dir, exec_pike, PLUGIN_DIR};
+use helpers::{cleanup_dir, pike, PLUGIN_DIR};
 use std::fs;
 use std::path::Path;
 
@@ -10,7 +10,7 @@ fn test_cargo_plugin_new() {
     cleanup_dir(root_dir);
 
     // Test creating simple plugin
-    exec_pike(["plugin", "new", "test-plugin"]);
+    pike(["plugin", "new", "test-plugin"]).run_ok();
 
     assert!(root_dir.join("picodata.yaml").exists());
     assert!(root_dir.join(".git").exists());
@@ -21,14 +21,14 @@ fn test_cargo_plugin_new() {
     cleanup_dir(root_dir);
 
     // Test creating plugin without git
-    exec_pike(["plugin", "new", "test-plugin", "--without-git"]);
+    pike(["plugin", "new", "test-plugin", "--without-git"]).run_ok();
 
     assert!(!root_dir.join(".git").exists());
 
     cleanup_dir(root_dir);
 
     // Test creating plugin as workspace
-    exec_pike(["plugin", "new", "test-plugin", "--workspace"]);
+    pike(["plugin", "new", "test-plugin", "--workspace"]).run_ok();
 
     let subcrate_path = Path::new(PLUGIN_DIR).join("test-plugin");
     assert!(subcrate_path.exists());

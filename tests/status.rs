@@ -1,17 +1,15 @@
 mod helpers;
 
 use helpers::{
-    exec_pike, init_plugin, run_cluster, wait_instance_offline, CmdArguments, CLUSTER_DIR,
-    PLUGIN_DIR, PLUGIN_NAME, TESTS_DIR,
+    init_plugin, pike, run_cluster, wait_instance_offline, CmdArguments, PikeCommand, PikeOutput,
+    CLUSTER_DIR, PLUGIN_DIR, PLUGIN_NAME,
 };
 use pike::cluster::{Tier, Topology};
 use pike::status::{self, InstancesParamsBuilder, ProcessState};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -31,46 +29,26 @@ fn daemon_args() -> CmdArguments {
     }
 }
 
-/// Runs `pike status instances` and returns (success, stdout, stderr).
-// Pike leaves a supervisor process holding the pipes until the parent is
-// reaped, so wait for the exit status first and only then read the output.
-fn status_instances(args: &[&str]) -> (bool, String, String) {
-    let root_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
+fn status_instances<'a>(args: &[&str]) -> PikeCommand<'a> {
+    let args = ["status", "instances"]
+        .into_iter()
+        .chain(args.iter().copied());
 
-    let mut pike_child = Command::new(format!("{root_dir}/target/debug/cargo-pike"))
-        .arg("pike")
-        .arg("status")
-        .arg("instances")
-        .args(args)
-        .current_dir(TESTS_DIR)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("failed to execute pike");
-
-    let exit_status = pike_child.wait().unwrap();
-
-    let mut stdout = String::new();
-    pike_child
-        .stdout
-        .unwrap()
-        .read_to_string(&mut stdout)
-        .unwrap();
-    let mut stderr = String::new();
-    pike_child
-        .stderr
-        .unwrap()
-        .read_to_string(&mut stderr)
-        .unwrap();
-
-    (exit_status.success(), stdout, stderr)
+    pike(args)
 }
 
 /// Status as parsed JSON; asserts that the run succeeded.
 fn status_json() -> Value {
-    let (ok, stdout, stderr) =
-        status_instances(&["--plugin-path", PLUGIN_NAME, "--format", "json"]);
-    assert!(ok, "pike status instances failed: {stderr}");
+    let output = status_instances(&["--plugin-path", PLUGIN_NAME, "--format", "json"])
+        .capture_stdout()
+        .run_ok();
+
+    parse_status(output)
+}
+
+fn parse_status(output: PikeOutput) -> Value {
+    let stdout = output.stdout.expect("status stdout was not captured");
+
     serde_json::from_str(&stdout).expect("stdout is not valid JSON")
 }
 
@@ -176,13 +154,16 @@ fn test_status_cluster_lifetime() {
     assert!(replicasets.values().all(|count| *count == 2));
 
     // stop only one instance
-    exec_pike([
+    let stop_args = [
         "stop",
         "--plugin-path",
         PLUGIN_NAME,
         "--instance-name",
         "i2",
-    ]);
+    ];
+
+    pike(stop_args).run_ok();
+
     wait_instance_offline(&instance_name("i2"));
 
     // the remaining instances are running so we can connect to picodata and
@@ -199,18 +180,20 @@ fn test_status_cluster_lifetime() {
     }
 
     // stop the whole cluster
-    exec_pike(["stop", "--plugin-path", PLUGIN_NAME]);
+    pike(["stop", "--plugin-path", PLUGIN_NAME]).run_ok();
 
-    let (ok, stdout, stderr) =
-        status_instances(&["--plugin-path", PLUGIN_NAME, "--format", "json"]);
-    assert!(ok, "status instances failed: {stderr}");
-    assert!(
-        !stderr.contains("failed to fetch cluster data"),
-        "no warning expected for a stopped cluster: {stderr}"
-    );
+    let mut fetch_failed = false;
+
+    let output = status_instances(&["--plugin-path", PLUGIN_NAME, "--format", "json"])
+        .capture_stdout()
+        .on_stderr(|line: &str| fetch_failed |= line.contains("failed to fetch cluster data"))
+        .run_ok();
+
+    assert!(!fetch_failed, "no warning expected for a stopped cluster");
 
     // after the cluster is stopped all instances have stopped/null
-    let status: Value = serde_json::from_str(&stdout).unwrap();
+    let status = parse_status(output);
+
     for instance in instances_of(&status) {
         assert_eq!(instance["process"], "stopped");
         assert_eq!(instance["tier"], "default");
@@ -249,13 +232,15 @@ fn test_status_after_expel() {
 
     // expel waits for the Expelled state itself, and with --force also
     // for the process exit, so the cluster view is settled afterwards
-    exec_pike([
+    let expel_args = [
         "expel",
         "--plugin-path",
         PLUGIN_NAME,
         "--force",
         &ins_to_expel,
-    ]);
+    ];
+
+    pike(expel_args).run_ok();
 
     // the expelled instance keeps its row in _pico_instance
     let status = status_json();
@@ -292,13 +277,15 @@ fn test_status_after_raft_leader_election() {
         .expect("a running cluster has to have a leader")
         .to_string();
 
-    exec_pike([
+    let stop_args = [
         "stop",
         "--plugin-path",
         PLUGIN_NAME,
         "--instance-name",
         &old_leader,
-    ]);
+    ];
+
+    pike(stop_args).run_ok();
 
     let start = Instant::now();
     loop {
@@ -346,9 +333,13 @@ fn test_status_replicasets_increased() {
     }
 
     // additionally the text summary reports the not started instances
-    let (ok, stdout, _) = status_instances(&["--plugin-path", PLUGIN_NAME]);
-    assert!(ok);
-    assert!(stdout.contains("2 not started"));
+    let mut found = false;
+
+    status_instances(&["--plugin-path", PLUGIN_NAME])
+        .on_stdout(|line: &str| found |= line.contains("2 not started"))
+        .run_ok();
+
+    assert!(found, "missing summary: 2 not started");
 }
 
 // Directories of a decreased topology are considered as unexpected while the
@@ -372,9 +363,14 @@ fn test_status_replicasets_decreased() {
     }
 
     // additionally the text summary reports the unexpected instances
-    let (ok, stdout, _) = status_instances(&["--plugin-path", PLUGIN_NAME]);
-    assert!(ok);
-    assert!(stdout.contains("2 not described in topology.toml: i3, i4"));
+    let expected = "2 not described in topology.toml: i3, i4";
+    let mut found = false;
+
+    status_instances(&["--plugin-path", PLUGIN_NAME])
+        .on_stdout(|line: &str| found |= line.contains(expected))
+        .run_ok();
+
+    assert!(found, "missing summary: {expected}");
 }
 
 // If the cluster directory is missing, the cluster is considered not started
@@ -386,21 +382,25 @@ fn test_status_no_cluster_dir() {
     let nonexistent_dir = "/nonexistent/pike-status-folder";
     assert!(!Path::new(nonexistent_dir).exists());
 
-    let (ok, stdout, stderr) = status_instances(&[
+    let status_args = [
         "--plugin-path",
         PLUGIN_NAME,
         "--format",
         "json",
         "--data-dir",
         nonexistent_dir,
-    ]);
-    assert!(ok, "status instances failed: {stderr}");
-    assert!(
-        !stderr.contains("failed to fetch cluster data"),
-        "no warning expected without a cluster: {stderr}"
-    );
+    ];
 
-    let status: Value = serde_json::from_str(&stdout).unwrap();
+    let mut fetch_failed = false;
+
+    let output = status_instances(&status_args)
+        .capture_stdout()
+        .on_stderr(|line: &str| fetch_failed |= line.contains("failed to fetch cluster data"))
+        .run_ok();
+
+    assert!(!fetch_failed, "no warning expected without a cluster");
+
+    let status = parse_status(output);
     let instances = instances_of(&status);
     assert_eq!(instances.len(), TOTAL_INSTANCES as usize);
     assert!(instances

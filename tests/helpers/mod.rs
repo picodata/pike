@@ -1,5 +1,9 @@
 #![allow(unused)]
 
+mod cli;
+
+pub use cli::{pike, PikeCommand, PikeOutput, PikeOutputObserver, PikeProcess};
+
 use constcat::concat;
 use flate2::bufread::GzDecoder;
 use log::info;
@@ -72,7 +76,7 @@ pub struct Cluster {
     /// Foreground `cargo-pike run` process to reap, when the cluster was started
     /// through a subprocess (see [`run_cluster`]). `None` for clusters started
     /// in-process via `pike::cluster::run`.
-    run_handler: Option<Child>,
+    run_handler: Option<PikeProcess<'static>>,
 }
 
 impl std::ops::Deref for Cluster {
@@ -99,10 +103,6 @@ impl Cluster {
             data_dir: data_dir.into(),
             run_handler: None,
         }
-    }
-
-    fn set_run_handler(&mut self, handler: Child) {
-        self.run_handler = Some(handler);
     }
 
     /// Stop the cluster without ever panicking. Errors are logged instead of
@@ -150,16 +150,8 @@ impl Cluster {
 
 impl Drop for Cluster {
     fn drop(&mut self) {
-        // Stop the instances first: a foreground `cargo-pike run` exits on its
-        // own once the picodata children we just killed are gone.
+        // Stop the instances before the foreground PikeProcess is dropped.
         self.stop_quietly();
-
-        if let Some(mut run_handler) = self.run_handler.take() {
-            // Never unwrap while (possibly) unwinding. `kill` is a safety net in
-            // case the runner is still alive; both calls are allowed to fail.
-            let _ = run_handler.kill();
-            let _ = run_handler.wait();
-        }
     }
 }
 
@@ -247,7 +239,9 @@ where
         .map(str::as_ref)
         .chain(plugin_args)
         .collect::<Vec<_>>();
-    exec_pike_in(args, init_params.working_dir);
+
+    pike(args).current_dir(init_params.working_dir).run_ok();
+    set_current_version_of_pike(&init_params.plugin_path);
 
     // Ensure that directory for plugin build artifacts does exist
     let shared_target_path = init_params.shared_target_path;
@@ -443,15 +437,12 @@ pub fn run_cluster(
         .output()?;
 
     // Setup the cluster
-    let root_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
-    let run_handler = Command::new(format!("{root_dir}/target/debug/cargo-pike"))
-        .arg("pike")
-        .arg("run")
-        .args(&cmd_args.run_args)
-        .current_dir(PLUGIN_DIR)
-        .spawn()
-        .unwrap();
-    cluster_handle.set_run_handler(run_handler);
+    let args = ["run"]
+        .into_iter()
+        .chain(cmd_args.run_args.iter().map(String::as_str));
+
+    let runner = pike(args).current_dir(PLUGIN_DIR).spawn()?;
+    cluster_handle.run_handler = Some(runner);
 
     let start_time = Instant::now();
 
@@ -594,102 +585,20 @@ pub fn set_default_tier_bucket_count(plugin_path: &Path, bucket_count: u32) {
     .unwrap();
 }
 
-pub fn set_current_version_of_pike(plugin_path: &OsStr) {
-    let cargo_path = Path::new(TESTS_DIR).join(plugin_path).join("Cargo.toml");
-    let Ok(cargo_content) = fs::read_to_string(&cargo_path) else {
-        return;
-    };
+fn set_current_version_of_pike(plugin_path: &Path) {
+    let cargo_path = plugin_path.join("Cargo.toml");
+    let cargo_content = fs::read_to_string(&cargo_path).unwrap();
+
     let re = Regex::new(r"picodata-pike =.*").unwrap();
-    let cargo_with_fixed_pike =
-        re.replace_all(&cargo_content, r#"picodata-pike = { path = "../../.." }"#);
-    let file = fs::OpenOptions::new()
-        .write(true)
-        .truncate(true)
-        .open(cargo_path)
-        .unwrap();
-    writeln!(&file, "{cargo_with_fixed_pike}").unwrap();
-}
+    let updated = re.replace_all(&cargo_content, r#"picodata-pike = { path = "../../.." }"#);
 
-pub fn exec_pike<I, S>(args: I)
-where
-    I: IntoIterator<Item = S>,
-    S: AsRef<OsStr> + std::fmt::Debug,
-{
-    exec_pike_in(args, TESTS_DIR);
-}
-
-// Spawn child process where pike is executed
-// Funciton waits for child process to end
-pub fn exec_pike_in<I, S, WD>(args: I, work_dir: WD)
-where
-    I: IntoIterator<Item = S>,
-    S: AsRef<OsStr> + std::fmt::Debug,
-    WD: AsRef<Path> + std::fmt::Debug,
-{
-    exec_pike_with_env_in(args, work_dir, &[], None);
-}
-
-/// Receives every line of pike stdout and stderr as it is read.
-pub trait PikeLogObserver {
-    fn observe_line(&mut self, line: &str);
-}
-
-/// Same as [`exec_pike_in`], but sets additional environment variables for pike
-/// and passes every line of its output to `log_observer`.
-pub fn exec_pike_with_env_in<I, S, WD>(
-    args: I,
-    work_dir: WD,
-    envs: &[(&str, &OsStr)],
-    mut log_observer: Option<&mut dyn PikeLogObserver>,
-) where
-    I: IntoIterator<Item = S>,
-    S: AsRef<OsStr> + std::fmt::Debug,
-    WD: AsRef<Path> + std::fmt::Debug,
-{
-    let root_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
-    let args: Vec<S> = args.into_iter().collect();
-
-    dbg!(&work_dir, &args);
-
-    if let Some(plugin_path_pos) = args.iter().position(|a| a.as_ref() == "--plugin-path") {
-        set_current_version_of_pike(args[plugin_path_pos + 1].as_ref());
+    if updated != cargo_content {
+        fs::write(cargo_path, updated.as_bytes()).unwrap();
     }
-
-    let mut pike_child = Command::new(format!("{root_dir}/target/debug/cargo-pike"))
-        .arg("pike")
-        .args(args)
-        .envs(envs.iter().copied())
-        .current_dir(work_dir)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("failed to execute pike");
-
-    let status = pike_child.wait().unwrap();
-
-    let outputs: [Box<dyn Read + Send>; 2] = [
-        Box::new(pike_child.stdout.unwrap()),
-        Box::new(pike_child.stderr.unwrap()),
-    ];
-    for output in outputs {
-        let reader = BufReader::new(output);
-        for line in reader.lines() {
-            let line = line.expect("failed to read picodata admin output");
-            println!("{line}");
-            if let Some(observer) = log_observer.as_deref_mut() {
-                observer.observe_line(&line);
-            }
-        }
-    }
-
-    assert!(status.success(), "pike run failed");
 }
 
 /// Stages and commits every file of the git repository at `dir`,
 /// independent of the global git config.
-///
-/// After the commit run pike without `--plugin-path`: otherwise
-/// [`set_current_version_of_pike`] rewrites `Cargo.toml` and the tree becomes dirty.
 pub fn git_commit_all(dir: &Path) {
     run_git_successfully(dir, &["add", "-A"]);
     run_git_successfully(

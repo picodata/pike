@@ -1,9 +1,9 @@
 mod helpers;
 
 use helpers::{
-    build_plugin, default_run_params, exec_pike, get_picodata_table, init_plugin,
-    init_plugin_with_args, wait_cluster_start_completed, Cluster, TestPluginInitParams,
-    CLUSTER_DIR, PLUGIN_DIR, PLUGIN_NAME,
+    build_plugin, default_run_params, get_picodata_table, init_plugin, init_plugin_with_args, pike,
+    wait_cluster_start_completed, Cluster, TestPluginInitParams, CLUSTER_DIR, PLUGIN_DIR,
+    PLUGIN_NAME,
 };
 use std::{
     collections::{BTreeMap, HashMap},
@@ -99,7 +99,7 @@ fn cli_run_applies_topology_config() {
     )
     .unwrap();
 
-    exec_pike(["run", "--daemon", "--plugin-path", PLUGIN_NAME]);
+    pike(["run", "--daemon", "--plugin-path", PLUGIN_NAME]).run_ok();
 
     assert_plugin_enabled(PLUGIN_DIR, 1);
     let stored = get_picodata_table(Path::new(CLUSTER_DIR), "_pico_plugin_config");
@@ -109,8 +109,9 @@ fn cli_run_applies_topology_config() {
     );
 
     // Smoke check: `config apply` accepts the same file (shared SQL generator), it must not fail.
-    exec_pike(["config", "apply", "--plugin-path", PLUGIN_NAME]);
-    exec_pike(["stop", "--plugin-path", PLUGIN_NAME]);
+    pike(["config", "apply", "--plugin-path", PLUGIN_NAME]).run_ok();
+
+    pike(["stop", "--plugin-path", PLUGIN_NAME]).run_ok();
 }
 
 #[test]

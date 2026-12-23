@@ -1,18 +1,15 @@
 mod helpers;
 
 use helpers::{
-    default_run_params, exec_pike, get_picodata_table, init_plugin_workspace, run_cluster, Cluster,
+    default_run_params, get_picodata_table, init_plugin_workspace, pike, run_cluster, Cluster,
     CmdArguments, CLUSTER_DIR, DATA_DIR, PLUGIN_DIR, TESTS_DIR,
 };
 use rstest::rstest;
 use std::{
     collections::{BTreeMap, HashMap},
     fs,
-    io::{BufRead, BufReader},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
     time::{Duration, Instant},
-    vec,
 };
 
 use pike::cluster::Plugin;
@@ -90,38 +87,17 @@ fn test_corrupted_config() {
     )
     .unwrap();
 
-    let root_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
-    let mut apply_wrong_config_cmd = Command::new(format!("{root_dir}/target/debug/cargo-pike"))
-        .args(["pike", "config", "apply"])
+    let mut invalid_yaml = false;
+    let check_yaml =
+        |line: &str| invalid_yaml |= line.contains("could not find expected ':' at line");
+
+    let output = pike(["config", "apply"])
         .current_dir(PLUGIN_DIR)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("Failed to start command");
-    let status = apply_wrong_config_cmd.wait().unwrap();
+        .on_stderr(check_yaml)
+        .run();
 
-    assert!(
-        status.code().unwrap() == 1,
-        "expected the proccess to finish with code 1"
-    );
-
-    let mut found_err_msg = false;
-    if let Some(stderr) = apply_wrong_config_cmd.stderr.take() {
-        let reader = BufReader::new(stderr);
-        for line in reader.lines() {
-            if line
-                .unwrap()
-                .contains("could not find expected ':' at line")
-            {
-                found_err_msg = true;
-            }
-        }
-    }
-
-    assert!(
-        found_err_msg,
-        "expected to recieve error message when passing malformed config"
-    );
+    assert_eq!(output.status.code(), Some(1));
+    assert!(invalid_yaml, "missing YAML error");
 }
 
 #[test]
@@ -133,13 +109,15 @@ fn test_workspace_config_apply() {
 
     init_plugin_workspace("workspace_plugin");
 
-    exec_pike([
+    let add_args = [
         "plugin",
         "add",
         "sub_plugin",
         "--plugin-path",
         "workspace_plugin",
-    ]);
+    ];
+
+    pike(add_args).run_ok();
 
     let plugins = BTreeMap::from([
         ("workspace_plugin".to_string(), Plugin::default()),
@@ -190,7 +168,8 @@ fn test_workspace_config_apply() {
     )
     .unwrap();
 
-    exec_pike(["config", "apply", "--plugin-path", "workspace_plugin"]);
+    pike(["config", "apply", "--plugin-path", "workspace_plugin"]).run_ok();
+
     is_cluster_valid = false;
     let start = Instant::now();
     while Instant::now().duration_since(start) < Duration::from_secs(60) {
@@ -219,7 +198,7 @@ fn test_workspace_config_apply() {
     )
     .unwrap();
 
-    exec_pike(vec![
+    let apply_args = [
         "config",
         "apply",
         "--plugin-path",
@@ -228,7 +207,9 @@ fn test_workspace_config_apply() {
         "modified_config.yaml",
         "--plugin-name",
         "sub_plugin",
-    ]);
+    ];
+
+    pike(apply_args).run_ok();
 
     is_cluster_valid = false;
     let start = Instant::now();
@@ -251,49 +232,31 @@ fn test_workspace_config_apply() {
 fn test_plugin_apply_wrong_cmd_combination() {
     init_plugin_workspace("workspace_plugin");
 
-    exec_pike([
+    let add_args = [
         "plugin",
         "add",
         "sub_plugin",
         "--plugin-path",
         "workspace_plugin",
-    ]);
+    ];
 
-    // Test uncle Pike wise advice's
-    // Forced to call Command manually instead of exec_pike to read output
-    let root_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
-    let mut wrong_plugin_path_cmd = Command::new(format!("{root_dir}/target/debug/cargo-pike"))
-        .args([
-            "pike",
-            "config",
-            "apply",
-            "--config-path",
-            "gangam_style",
-            "--plugin-path",
-            "workspace_plugin",
-        ])
-        .current_dir(TESTS_DIR)
-        .stdout(Stdio::piped()) // Capture stdout
-        .stderr(Stdio::piped()) // Capture stderr
-        .spawn()
-        .expect("Failed to start command");
-    wrong_plugin_path_cmd.wait().unwrap();
+    pike(add_args).run_ok();
 
-    let mut good_output = false;
-    if let Some(stdout) = wrong_plugin_path_cmd.stdout.take() {
-        let reader = BufReader::new(stdout);
-        for line in reader.lines() {
-            if line
-                .unwrap()
-                .contains("You are trying to apply config from")
-            {
-                good_output = true;
-            }
-        }
-    }
+    let apply_args = [
+        "config",
+        "apply",
+        "--config-path",
+        "gangam_style",
+        "--plugin-path",
+        "workspace_plugin",
+    ];
 
-    assert!(
-        good_output,
-        "Failed to handle case with invalid command line arguments combination line",
-    );
+    let mut warned = false;
+
+    let output = pike(apply_args)
+        .on_stdout(|line: &str| warned |= line.contains("You are trying to apply config from"))
+        .run();
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(warned, "missing config path warning");
 }

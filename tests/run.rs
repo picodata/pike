@@ -1,22 +1,22 @@
 mod helpers;
 
 use helpers::{
-    await_picodata_admin, build_plugin, cleanup_dir, default_run_params, exec_pike, exec_pike_in,
-    get_picodata_table, git_commit_all, git_head, init_plugin, init_plugin_with_args,
-    init_plugin_workspace, run_cluster, set_default_tier_bucket_count, unpack_build_info,
-    wait_cluster_start_completed, wait_instance_stopped,
+    await_picodata_admin, build_plugin, cleanup_dir, default_run_params, get_picodata_table,
+    git_commit_all, git_head, init_plugin, init_plugin_with_args, init_plugin_workspace, pike,
+    run_cluster, set_default_tier_bucket_count, unpack_build_info, wait_cluster_start_completed,
+    wait_instance_stopped,
 };
 use helpers::{
-    ArchivedBuildInfo, Cluster, CmdArguments, TestPluginInitParams, CLUSTER_DIR, DATA_DIR, LIB_EXT,
-    PLUGIN_DIR, PLUGIN_NAME, TESTS_DIR,
+    ArchivedBuildInfo, Cluster, CmdArguments, PikeOutputObserver, TestPluginInitParams,
+    CLUSTER_DIR, DATA_DIR, LIB_EXT, PLUGIN_DIR, PLUGIN_NAME, TESTS_DIR,
 };
 use pike::cluster::{MigrationContextVar, Plugin, RunParamsBuilder, Service, Tier, Topology};
 use std::collections::BTreeMap;
 use std::fs::OpenOptions;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::ExitStatus;
 use std::{
     fs::{self},
     path::Path,
@@ -485,19 +485,16 @@ fn test_quickstart_pipeline() {
     let quickstart_path = Path::new(TESTS_DIR).join("quickstart");
     let cluster_dir = quickstart_path.join(DATA_DIR).join("cluster");
 
-    // Test uncle Pike wise advice's
-    // Forced to call Command manually instead of exec_pike to read output
-    let root_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
-    let wrong_plugin_path_cmd = Command::new(format!("{root_dir}/target/debug/cargo-pike"))
-        .args(["pike", "run"])
-        .current_dir(TESTS_DIR)
-        .output()
-        .unwrap();
+    let mut warned = false;
 
-    let stdout = String::from_utf8_lossy(&wrong_plugin_path_cmd.stdout);
+    let output = pike(["run"])
+        .on_stdout(|line: &str| warned |= line.contains("pike outside Plugin directory"))
+        .run();
+
+    assert_eq!(output.status.code(), Some(1));
     assert!(
-        stdout.contains("pike outside Plugin directory"),
-        "Received unexpected output, while trying to run pike in wrong directory, where is the fish? Output: {stdout}"
+        warned,
+        "missing warning about running outside the plugin directory"
     );
 
     init_plugin("quickstart");
@@ -536,7 +533,8 @@ fn test_quickstart_pipeline() {
     assert!(cluster_started);
 
     // Quickly test pack command
-    exec_pike(["plugin", "pack", "--debug", "--plugin-path", "quickstart"]);
+    let pack_args = ["plugin", "pack", "--debug", "--plugin-path", "quickstart"];
+    pike(pack_args).run_ok();
 
     let build_dir = quickstart_path.join("target/debug");
     let quickstart_archive = find_os_suffixed_archive(&build_dir, "quickstart", "0.1.0");
@@ -555,13 +553,15 @@ fn test_workspace_pipeline() {
 
     init_plugin_workspace("workspace_plugin");
 
-    exec_pike([
+    let add_args = [
         "plugin",
         "add",
         "sub_plugin",
         "--plugin-path",
         "workspace_plugin",
-    ]);
+    ];
+
+    pike(add_args).run_ok();
 
     let plugins = BTreeMap::from([
         ("workspace_plugin".to_string(), Plugin::default()),
@@ -621,13 +621,15 @@ fn test_workspace_pipeline() {
     assert!(cluster_started);
 
     // Fully test pack command for proper artefacts inside archives
-    exec_pike([
+    let pack_args = [
         "plugin",
         "pack",
         "--debug",
         "--plugin-path",
         "workspace_plugin",
-    ]);
+    ];
+
+    pike(pack_args).run_ok();
 
     let build_dir = workspace_path.join("target/debug");
     let workspace_archive = find_os_suffixed_archive(&build_dir, "workspace_plugin", "0.1.0");
@@ -856,7 +858,7 @@ fn run_with_external_plugin_archive() {
     });
     build_plugin(&helpers::BuildType::Release, "0.1.0", &ext_plugin_root);
     let pack_args = ["plugin", "pack", "--plugin-path", "./external-plugin-1"];
-    exec_pike_in(pack_args, "./tests/tmp_ext");
+    pike(pack_args).current_dir("./tests/tmp_ext").run_ok();
 
     // Find new-format archive
     let ext_release_dir = Path::new("./tests/tmp_ext/external-plugin-1/target/release");
@@ -901,7 +903,9 @@ fn run_with_external_plugin_archive_with_build_info() {
     });
     build_plugin(&helpers::BuildType::Release, "0.1.0", &ext_plugin_root);
     git_commit_all(&ext_plugin_root);
-    exec_pike_in(["plugin", "pack"], &ext_plugin_root);
+    pike(["plugin", "pack"])
+        .current_dir(&ext_plugin_root)
+        .run_ok();
 
     let ext_release_dir = ext_plugin_root.join("target").join("release");
     let ext_plugin_archive =
@@ -993,7 +997,10 @@ fn run_with_external_plugin_workspace() {
         shared_target_path: "./tests/tmp_ext/ext_shared_target".into(),
         working_dir: "./tests/tmp_ext".into(),
     });
-    exec_pike_in(["plugin", "add", "ext-sub-plugin"], ext_workspace_path);
+
+    pike(["plugin", "add", "ext-sub-plugin"])
+        .current_dir(ext_workspace_path)
+        .run_ok();
 
     let plugins = BTreeMap::from([
         (PLUGIN_NAME.to_string(), Plugin::default()),
@@ -1037,13 +1044,15 @@ fn run_specific_instance() {
     .unwrap();
 
     // Stop single instance in the cluster.
-    exec_pike([
+    let stop_args = [
         "stop",
         "--plugin-path",
         PLUGIN_NAME,
         "--instance-name",
         target_instance,
-    ]);
+    ];
+
+    pike(stop_args).run_ok();
 
     let cluster_dir = Path::new(CLUSTER_DIR);
     let instance_dir = cluster_dir.join(target_instance);
@@ -1072,14 +1081,16 @@ fn run_specific_instance() {
     }
 
     // Start single instance
-    exec_pike([
+    let run_args = [
         "run",
         "--plugin-path",
         PLUGIN_NAME,
         "--instance-name",
         target_instance,
         "--daemon",
-    ]);
+    ];
+
+    pike(run_args).run_ok();
 
     let cluster_started = wait_cluster_start_completed(plugin_path, |state| {
         assert_eq!(state.pico_instance.matches("Online").count(), 8);
@@ -1089,14 +1100,7 @@ fn run_specific_instance() {
     assert!(cluster_started);
 
     // Test skipping the start single instance
-    exec_pike([
-        "run",
-        "--plugin-path",
-        PLUGIN_NAME,
-        "--instance-name",
-        target_instance,
-        "--daemon",
-    ]);
+    pike(run_args).run_ok();
 
     let cluster_started = wait_cluster_start_completed(plugin_path, |state| {
         assert_eq!(state.pico_instance.matches("Online").count(), 8);
@@ -1123,7 +1127,8 @@ fn revive_terminated_instances() {
     // Stop instances. They have to be revived
     // during sequential "pike run execution"
     for i in &terminated_instances {
-        exec_pike(["stop", "--plugin-path", PLUGIN_NAME, "--instance-name", i]);
+        let stop_args = ["stop", "--plugin-path", PLUGIN_NAME, "--instance-name", i];
+        pike(stop_args).run_ok();
 
         let instance_dir = cluster_dir.join(i);
         wait_instance_stopped(&instance_dir);
@@ -1131,7 +1136,7 @@ fn revive_terminated_instances() {
 
     // Execute "pike run" once again.
     // Terminated instances must be running after this call.
-    exec_pike(["run", "--plugin-path", PLUGIN_NAME, "--daemon"]);
+    pike(["run", "--plugin-path", PLUGIN_NAME, "--daemon"]).run_ok();
 
     let cluster_started = wait_cluster_start_completed(plugin_path, |state| {
         assert_eq!(state.pico_instance.matches("Online").count(), 8);
@@ -1235,41 +1240,54 @@ fn run_with_wait_vshard_discovery() {
     assert!(cluster_started);
 }
 
-fn pike_run_command(args: &[&str]) -> Command {
-    let root_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
-    let mut command = Command::new(format!("{root_dir}/target/debug/cargo-pike"));
-    command
-        .args(["pike", "run", "--daemon", "--wait-vshard-discovery"])
-        .args(args)
-        .current_dir(PLUGIN_DIR);
-    command
+fn pike_run_and_stop<O>(args: &[&str], on_stderr: O) -> ExitStatus
+where
+    O: PikeOutputObserver,
+{
+    let args = ["run", "--daemon", "--wait-vshard-discovery"]
+        .into_iter()
+        .chain(args.iter().copied());
+
+    let output = pike(args)
+        .current_dir(PLUGIN_DIR)
+        .on_stderr(on_stderr)
+        .run();
+
+    pike(["stop", "--plugin-path", PLUGIN_NAME]).run_ok();
+
+    output.status
 }
 
-fn pike_run_and_stop(args: &[&str]) -> std::process::Output {
-    let output = pike_run_command(args).output().unwrap();
-    println!("{}", String::from_utf8_lossy(&output.stderr));
-
-    exec_pike(["stop", "--plugin-path", PLUGIN_NAME]);
-
-    output
-}
-
-fn parse_vshard_wait_duration(log: &str) -> Duration {
+fn vshard_wait_duration(args: &[&str]) -> Duration {
     const WAIT_COMPLETED: &str = "Vshard discovery has been completed on all instances within ";
-    let value = log
-        .lines()
-        .find_map(|line| line.split_once(WAIT_COMPLETED))
-        .map_or_else(
-            || panic!("no '{WAIT_COMPLETED}' in the pike log"),
-            |(_, value)| value.trim(),
-        );
+
+    let mut duration = None;
+
+    let record_duration = |line: &str| {
+        if duration.is_some() {
+            return;
+        }
+
+        if let Some((_, value)) = line.split_once(WAIT_COMPLETED) {
+            duration = Some(value.trim().to_owned());
+        }
+    };
+
+    let status = pike_run_and_stop(args, record_duration);
+
+    assert!(status.success(), "pike run failed: {status}");
+
+    let value = duration.unwrap_or_else(|| panic!("no '{WAIT_COMPLETED}' in the pike log"));
+
     let (number, scale) = [("ms", 1e-3), ("s", 1.0)]
         .into_iter()
         .find_map(|(unit, scale)| value.strip_suffix(unit).map(|number| (number, scale)))
         .unwrap_or_else(|| panic!("unexpected duration: '{value}'"));
+
     let number: f64 = number
         .parse()
         .unwrap_or_else(|_| panic!("unexpected duration: '{value}'"));
+
     Duration::from_secs_f64(number * scale)
 }
 
@@ -1277,11 +1295,8 @@ fn parse_vshard_wait_duration(log: &str) -> Duration {
 fn run_with_wait_vshard_fast_cluster() {
     init_plugin(PLUGIN_NAME);
 
-    let output = pike_run_and_stop(&[]);
+    let wait = vshard_wait_duration(&[]);
 
-    let log = String::from_utf8_lossy(&output.stderr);
-    assert!(output.status.success(), "pike run failed:\n{log}");
-    let wait = parse_vshard_wait_duration(&log);
     assert!(
         wait < Duration::from_secs(5),
         "waiting for vshard took {wait:?}"
@@ -1294,17 +1309,16 @@ fn run_with_wait_vshard_slow_resharding() {
     init_plugin(PLUGIN_NAME);
     set_default_tier_bucket_count(Path::new(PLUGIN_DIR), 60000);
 
-    let output = pike_run_and_stop(&[
+    let idle_timeout = IDLE_TIMEOUT.as_secs().to_string();
+    let args = [
         "--wait-vshard-idle-timeout",
-        &IDLE_TIMEOUT.as_secs().to_string(),
+        &idle_timeout,
         "--wait-vshard-discovery-timeout",
         "120",
-    ]);
+    ];
 
-    let log = String::from_utf8_lossy(&output.stderr);
-    assert!(output.status.success(), "pike run failed:\n{log}");
+    let wait = vshard_wait_duration(&args);
 
-    let wait = parse_vshard_wait_duration(&log);
     assert!(
         wait > IDLE_TIMEOUT * 2,
         "waiting for vshard took {wait:?}, not longer than the idle timeout"
@@ -1340,56 +1354,39 @@ fn disable_router_discovery_on_i1() {
     );
 }
 
-fn pike_run_and_stop_with_action(
-    mut command: Command,
-    trigger: &str,
-    action: impl FnOnce(),
-) -> (std::process::ExitStatus, String) {
-    let mut pike_run = command.stderr(Stdio::piped()).spawn().unwrap();
-
-    let mut log = String::new();
-    let mut stderr = BufReader::new(pike_run.stderr.take().unwrap());
-    let mut line = String::new();
-    while stderr.read_line(&mut line).unwrap() > 0 {
-        let triggered = line.contains(trigger);
-        log.push_str(&line);
-        line.clear();
-        if triggered {
-            action();
-            break;
-        }
-    }
-    stderr.read_to_string(&mut log).unwrap();
-    let status = pike_run.wait().unwrap();
-    println!("{log}");
-
-    exec_pike(["stop", "--plugin-path", PLUGIN_NAME]);
-
-    (status, log)
-}
-
 #[test]
 fn run_with_wait_vshard_stuck_discovery() {
     init_plugin(PLUGIN_NAME);
     set_default_tier_bucket_count(Path::new(PLUGIN_DIR), 60000);
 
-    let command = pike_run_command(&[
+    let args = [
         "--wait-vshard-idle-timeout",
         "5",
         "--wait-vshard-discovery-timeout",
         "60",
-    ]);
+    ];
 
-    let (status, log) =
-        pike_run_and_stop_with_action(command, "Waiting for vshard initialization", || {
+    let mut triggered = false;
+    let mut waiting = false;
+    let mut timed_out = false;
+
+    let observe_discovery = |line: &str| {
+        if !triggered && line.contains("Waiting for vshard initialization") {
             disable_router_discovery_on_i1();
-        });
+            triggered = true;
+        }
 
-    assert!(!status.success(), "pike run must fail:\n{log}");
+        waiting |= line.contains("waiting for vshard initialization");
+        timed_out |= line.contains("no progress within 5s (idle timeout)");
+    };
+
+    let status = pike_run_and_stop(&args, observe_discovery);
+
+    assert!(triggered, "vshard initialization did not start");
+    assert!(!status.success(), "pike run must fail");
     assert!(
-        log.contains("waiting for vshard initialization")
-            && log.contains("no progress within 5s (idle timeout)"),
-        "pike run must fail by the idle timeout:\n{log}"
+        waiting && timed_out,
+        "pike run must fail by the idle timeout"
     );
 }
 
@@ -1398,38 +1395,48 @@ fn run_with_wait_vshard_total_timeout() {
     init_plugin(PLUGIN_NAME);
     set_default_tier_bucket_count(Path::new(PLUGIN_DIR), 60000);
 
-    let output = pike_run_and_stop(&[
+    let args = [
         "--wait-vshard-idle-timeout",
         "60",
         "--wait-vshard-discovery-timeout",
         "5",
-    ]);
+    ];
 
-    let log = String::from_utf8_lossy(&output.stderr);
-    assert!(!output.status.success(), "pike run must fail:\n{log}");
-    assert!(
-        log.contains("timed out within 5s (total timeout)"),
-        "pike run must fail by the total timeout:\n{log}"
-    );
+    let mut timed_out = false;
+    let check_timeout =
+        |line: &str| timed_out |= line.contains("timed out within 5s (total timeout)");
+
+    let status = pike_run_and_stop(&args, check_timeout);
+
+    assert!(!status.success(), "pike run must fail");
+    assert!(timed_out, "pike run must fail by the total timeout");
 }
 
 #[test]
 fn run_with_wait_vshard_wakeup_error_is_ignored() {
     init_plugin(PLUGIN_NAME);
 
-    let command = pike_run_command(&[]);
-    let (status, log) =
-        pike_run_and_stop_with_action(command, "Waiting for vshard discovery on", || {
-            run_lua_on_i1(
-                "vshard.storage.rebalancer_wakeup = function() error('test error') end \
-                for _, router in pairs(vshard.router.internal.routers) do \
-                    router.discovery_wakeup = function() error('test error') end \
-                end",
-            );
-        });
+    let lua = "vshard.storage.rebalancer_wakeup = function() error('test error') end \
+               for _, router in pairs(vshard.router.internal.routers) do \
+                   router.discovery_wakeup = function() error('test error') end \
+               end";
 
+    let mut triggered = false;
+
+    let inject_wakeup_error = |line: &str| {
+        if triggered || !line.contains("Waiting for vshard discovery on") {
+            return;
+        }
+
+        triggered = true;
+        run_lua_on_i1(lua);
+    };
+
+    let status = pike_run_and_stop(&[], inject_wakeup_error);
+
+    assert!(triggered, "vshard discovery did not start");
     assert!(
         status.success(),
-        "pike run must not fail because of wakeup errors:\n{log}"
+        "pike run must not fail because of wakeup errors: {status}"
     );
 }

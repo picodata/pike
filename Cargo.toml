@@ -53,6 +53,7 @@ name = "cargo-pike"
 path = "src/main.rs"
 
 [dev-dependencies]
+nix = { version = "0.32.0", features = ["poll"] }
 toml_edit = "0.25.12"
 constcat = "0.6.1"
 rstest = "0.29.0"
