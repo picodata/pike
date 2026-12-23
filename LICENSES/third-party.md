@@ -122,11 +122,11 @@ text it uses.
 | strsim | 0.11.1 | `MIT` |
 | syn | 2.0.119 | `MIT OR Apache-2.0` |
 | syn | 3.0.10 | `MIT OR Apache-2.0` |
-| tar | 0.4.46 | `MIT OR Apache-2.0` |
+| tar | 0.4.47 | `MIT OR Apache-2.0` |
 | terminal_size | 0.4.4 | `MIT OR Apache-2.0` |
 | toml | 1.2.3+spec-1.1.0 | `MIT OR Apache-2.0` |
 | toml_datetime | 1.1.3+spec-1.1.0 | `MIT OR Apache-2.0` |
-| toml_edit | 0.25.21+spec-1.1.0 | `MIT OR Apache-2.0` |
+| toml_edit | 0.25.22+spec-1.1.0 | `MIT OR Apache-2.0` |
 | toml_parser | 1.1.7+spec-1.1.0 | `MIT OR Apache-2.0` |
 | toml_writer | 1.2.0+spec-1.1.0 | `MIT OR Apache-2.0` |
 | unicode-ident | 1.0.27 | `(MIT OR Apache-2.0) AND Unicode-3.0` |
@@ -1054,7 +1054,7 @@ Used by:
 - serde_spanned 1.1.3
 - toml 1.2.3+spec-1.1.0
 - toml_datetime 1.1.3+spec-1.1.0
-- toml_edit 0.25.21+spec-1.1.0
+- toml_edit 0.25.22+spec-1.1.0
 - toml_parser 1.1.7+spec-1.1.0
 - toml_writer 1.2.0+spec-1.1.0
 
@@ -2151,7 +2151,7 @@ Used by:
 - regex 1.13.2
 - rustc_version 0.4.1
 - rustix 1.1.6
-- tar 0.4.46
+- tar 0.4.47
 - xattr 1.7.0
 
 ```text
