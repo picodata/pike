@@ -1,8 +1,8 @@
 mod helpers;
 
 use helpers::{
-    init_plugin, pike, run_cluster, wait_instance_offline, CmdArguments, PikeCommand, PikeOutput,
-    CLUSTER_DIR, PLUGIN_DIR, PLUGIN_NAME,
+    init_plugin, instance_name, pike, run_cluster, wait_instance_offline, CmdArguments,
+    PikeCommand, PikeOutput, PLUGIN_DIR, PLUGIN_NAME,
 };
 use pike::cluster::{Tier, Topology};
 use pike::status::{self, InstancesParamsBuilder, ProcessState};
@@ -54,21 +54,6 @@ fn parse_status(output: PikeOutput) -> Value {
 
 fn instances_of(status: &Value) -> &Vec<Value> {
     status["instances"].as_array().unwrap()
-}
-
-/// Resolves the Picodata name of an instance directory (`i<N>`) by its
-/// symlink.
-fn instance_name(dir_name: &str) -> String {
-    fs::read_dir(CLUSTER_DIR)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .find(|path| fs::read_link(path).is_ok_and(|target| target == Path::new(dir_name)))
-        .unwrap_or_else(|| panic!("no picodata name of '{dir_name}'"))
-        .file_name()
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .to_owned()
 }
 
 /// Rewrites `replicasets = 2` of the test plugin topology.

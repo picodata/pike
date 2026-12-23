@@ -1,28 +1,13 @@
 mod helpers;
 
 use helpers::{
-    get_picodata_query_output, is_instance_running, pike, run_cluster, wait_instance_offline,
-    CmdArguments, CLUSTER_DIR, PLUGIN_NAME,
+    get_picodata_query_output, instance_name, is_instance_running, pike, run_cluster,
+    wait_instance_offline, CmdArguments, CLUSTER_DIR, PLUGIN_NAME,
 };
-use std::{fs, path::Path, time::Duration};
+use std::{path::Path, time::Duration};
 
 const TOTAL_INSTANCES: i32 = 4;
 const CLUSTER_START_TIMEOUT: Duration = Duration::from_secs(120);
-
-fn instance_name(dir_name: &str) -> String {
-    let cluster_dir = Path::new(CLUSTER_DIR);
-
-    fs::read_dir(cluster_dir)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .find(|path| fs::read_link(path).is_ok_and(|target| target == Path::new(dir_name)))
-        .unwrap_or_else(|| panic!("no picodata name of '{dir_name}'"))
-        .file_name()
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .to_owned()
-}
 
 fn assert_instance_expelled(instance_name: &str) {
     let state = get_picodata_query_output(

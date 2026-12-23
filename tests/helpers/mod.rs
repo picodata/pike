@@ -2,9 +2,16 @@
 
 mod cli;
 mod git;
+mod picodata;
 
 pub use cli::{pike, PikeCommand, PikeOutput, PikeOutputObserver, PikeProcess};
 pub use git::{git_commit_all, git_head};
+pub use picodata::{
+    await_picodata_admin, get_picodata_query_output, get_picodata_table, instance_name,
+    is_instance_running, run_lua_on_i1, set_default_tier_bucket_count,
+    wait_cluster_start_completed, wait_instance_offline, wait_instance_stopped,
+    ClusterStateToCheck,
+};
 
 use constcat::concat;
 use flate2::bufread::GzDecoder;
@@ -12,16 +19,14 @@ use log::info;
 use regex::Regex;
 use std::ffi::OsStr;
 use std::fs::File;
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufReader, Write};
 use std::os::unix::fs::symlink;
-use std::os::unix::net::UnixStream;
 use std::path::{Component, PathBuf};
-use std::thread;
 use std::{
     fs::{self},
     io::ErrorKind,
     path::Path,
-    process::{Child, Command, Stdio},
+    process::{Child, Command},
     time::{Duration, Instant},
 };
 use tar::Archive;
@@ -36,7 +41,6 @@ pub const DATA_DIR: &str = "./tmp/pike";
 pub const CLUSTER_DIR: &str = concat!(PLUGIN_DIR, "/", DATA_DIR, "/cluster");
 pub const SHARED_TARGET_NAME: &str = "shared_target";
 pub const SHARED_TARGET_PATH: &str = concat!(TESTS_DIR, SHARED_TARGET_NAME);
-const INSTANCE_STOP_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub const LIB_EXT: &str = "so";
@@ -446,145 +450,10 @@ pub fn run_cluster(
     let runner = pike(args).current_dir(PLUGIN_DIR).spawn()?;
     cluster_handle.run_handler = Some(runner);
 
-    let start_time = Instant::now();
+    let cluster_dir = Path::new(PLUGIN_DIR).join(data_dir).join("cluster");
+    picodata::wait_for_cluster_ready(&cluster_dir, total_instances, timeout)?;
 
-    // Run in the loop until we get info about successful plugin installation
-    loop {
-        // Check if cluster set up correctly
-        let mut picodata_admin = await_picodata_admin(
-            Duration::from_secs(60),
-            &Path::new(PLUGIN_DIR).join(&data_dir).join("cluster"),
-        )?;
-        let stdout = picodata_admin
-            .stdout
-            .take()
-            .expect("Failed to capture stdout");
-
-        assert!(start_time.elapsed() < timeout, "cluster setup timeouted");
-
-        let queries = vec![
-            r"SELECT enabled FROM _pico_plugin;",
-            r"SELECT current_state FROM _pico_instance;",
-        ];
-
-        // New scope to avoid infinite cycle while reading picodata stdout
-        {
-            let picodata_stdin = picodata_admin.stdin.as_mut().unwrap();
-            for query in queries {
-                picodata_stdin.write_all(query.as_bytes()).unwrap();
-            }
-            picodata_admin.wait().unwrap();
-        }
-
-        let mut plugin_ready = false;
-        let mut online_instances_counter = 0;
-
-        let reader = BufReader::new(stdout);
-        for line in reader.lines() {
-            let line = line.expect("failed to read picodata stdout");
-            if line.contains("true") {
-                plugin_ready = true;
-            }
-            if line.contains("Online") {
-                online_instances_counter += 1;
-            }
-        }
-
-        picodata_admin.kill().unwrap();
-
-        if plugin_ready && online_instances_counter == total_instances {
-            return Ok(cluster_handle);
-        }
-
-        thread::sleep(Duration::from_secs(5));
-    }
-}
-
-pub struct ClusterStateToCheck<'a> {
-    pub pico_instance: &'a str,
-    pub pico_plugin: &'a str,
-}
-
-pub fn wait_cluster_start_completed<P, CheckFn>(plugin_path: P, state_check_fn: CheckFn) -> bool
-where
-    P: AsRef<Path>,
-    for<'a> CheckFn: Fn(ClusterStateToCheck<'a>) -> bool,
-{
-    let cluster_dir = plugin_path.as_ref().join(DATA_DIR).join("cluster");
-    let start = Instant::now();
-    let mut cluster_started = false;
-    while Instant::now().duration_since(start) < Duration::from_secs(60) {
-        let pico_instance = get_picodata_table(&cluster_dir, "_pico_instance");
-        let pico_plugin = get_picodata_table(&cluster_dir, "_pico_plugin");
-        let current_state = ClusterStateToCheck {
-            pico_instance: &pico_instance,
-            pico_plugin: &pico_plugin,
-        };
-        let check_fn = std::panic::AssertUnwindSafe(|| state_check_fn(current_state));
-        let check_result = std::panic::catch_unwind(check_fn);
-        if let Ok(value) = check_result {
-            cluster_started = value;
-            break;
-        }
-    }
-    cluster_started
-}
-
-pub fn get_picodata_table(cluster_dir: &Path, table_name: &str) -> String {
-    get_picodata_query_output(cluster_dir, &format!(r"SELECT * FROM {table_name};"))
-}
-
-pub fn get_picodata_query_output(cluster_dir: &Path, query: &str) -> String {
-    let mut picodata_admin = await_picodata_admin(Duration::from_secs(60), cluster_dir).unwrap();
-
-    // New scope to avoid infinite cycle while reading picodata stdout
-    {
-        let picodata_stdin = picodata_admin.stdin.as_mut().unwrap();
-        picodata_stdin.write_all(query.as_bytes()).unwrap();
-        picodata_admin.wait().unwrap();
-    }
-
-    let mut stderr = picodata_admin
-        .stderr
-        .take()
-        .expect("Failed to capture stderr");
-
-    let mut error_message = String::new();
-    stderr.read_to_string(&mut error_message).unwrap();
-    assert!(
-        error_message.is_empty(),
-        "Error in picodata: {error_message}"
-    );
-
-    let stdout = picodata_admin
-        .stdout
-        .take()
-        .expect("Failed to capture stdout");
-
-    let reader = BufReader::new(stdout);
-    reader
-        .lines()
-        .collect::<Result<Vec<String>, _>>()
-        .unwrap()
-        .join("\n")
-}
-
-/// Sets the bucket count of the `default` tier in `picodata.yaml` of the plugin
-/// created from the template.
-pub fn set_default_tier_bucket_count(plugin_path: &Path, bucket_count: u32) {
-    let config_path = plugin_path.join("picodata.yaml");
-    let config = fs::read_to_string(&config_path).unwrap();
-    let tier = "  tier:\n    default:\n";
-    assert!(
-        config.contains(tier),
-        "no default tier in {}:\n{config}",
-        config_path.display()
-    );
-    fs::write(
-        &config_path,
-        config.replace(tier, &format!("{tier}      bucket_count: {bucket_count}\n")),
-    )
-    .unwrap();
+    Ok(cluster_handle)
 }
 
 fn set_current_version_of_pike(plugin_path: &Path) {
@@ -648,37 +517,6 @@ pub fn wait_for_proc(proc: &mut Child, timeout: Duration) {
     }
 }
 
-pub fn await_picodata_admin(
-    timeout: Duration,
-    cluster_dir: &Path,
-) -> Result<Child, std::io::Error> {
-    let start_time = Instant::now();
-    loop {
-        assert!(
-            start_time.elapsed() < timeout,
-            "process hanging for too long"
-        );
-
-        let picodata_admin = Command::new("picodata")
-            .arg("admin")
-            .arg(cluster_dir.join("i1/admin.sock"))
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn();
-
-        match picodata_admin {
-            Ok(process) => {
-                info!("successfully connected to picodata cluster.");
-                return Ok(process);
-            }
-            Err(_) => {
-                std::thread::sleep(Duration::from_secs(1));
-            }
-        }
-    }
-}
-
 /// Recursively deletes directory, if exists.
 /// Does not follow symlinks.
 pub fn cleanup_dir(path: &Path) {
@@ -698,39 +536,4 @@ pub fn unpack_archive(path: &Path, unpack_to: &Path) {
     let mut archive = Archive::new(decompressor);
 
     archive.unpack(unpack_to).unwrap();
-}
-
-pub fn wait_instance_offline(instance_name: &str) {
-    let start = Instant::now();
-    loop {
-        let state = get_picodata_query_output(
-            Path::new(CLUSTER_DIR),
-            &format!("SELECT current_state FROM _pico_instance WHERE name = '{instance_name}';"),
-        );
-        if state.contains("Offline") {
-            return;
-        }
-
-        assert!(
-            start.elapsed() < INSTANCE_STOP_TIMEOUT,
-            "Timeout has reached. Instance '{instance_name}' did not become offline: {state}"
-        );
-        thread::sleep(Duration::from_millis(500));
-    }
-}
-
-pub fn wait_instance_stopped(instance_dir: &Path) {
-    let start = Instant::now();
-    while is_instance_running(instance_dir) {
-        assert!(
-            start.elapsed() < INSTANCE_STOP_TIMEOUT,
-            "Timeout has reached. Instance was not stopped."
-        );
-        thread::sleep(Duration::from_millis(200));
-    }
-}
-
-pub fn is_instance_running(instance_dir: &Path) -> bool {
-    let socket_path = instance_dir.join("admin.sock");
-    socket_path.exists() && UnixStream::connect(&socket_path).is_ok()
 }
