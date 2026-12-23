@@ -1,8 +1,10 @@
 #![allow(unused)]
 
 mod cli;
+mod git;
 
 pub use cli::{pike, PikeCommand, PikeOutput, PikeOutputObserver, PikeProcess};
+pub use git::{git_commit_all, git_head};
 
 use constcat::concat;
 use flate2::bufread::GzDecoder;
@@ -595,50 +597,6 @@ fn set_current_version_of_pike(plugin_path: &Path) {
     if updated != cargo_content {
         fs::write(cargo_path, updated.as_bytes()).unwrap();
     }
-}
-
-/// Stages and commits every file of the git repository at `dir`,
-/// independent of the global git config.
-pub fn git_commit_all(dir: &Path) {
-    run_git_successfully(dir, &["add", "-A"]);
-    run_git_successfully(
-        dir,
-        &[
-            "-c",
-            "user.name=pike-tests",
-            "-c",
-            "user.email=pike-tests@localhost",
-            "-c",
-            "commit.gpgsign=false",
-            "commit",
-            "-q",
-            "--no-verify",
-            "-m",
-            "test commit",
-        ],
-    );
-}
-
-/// Returns the hash of `HEAD` of the git repository at `dir`.
-pub fn git_head(dir: &Path) -> String {
-    run_git_successfully(dir, &["rev-parse", "HEAD"])
-}
-
-/// Runs `git -C <dir> <args>`, asserts that it succeeded and returns its trimmed stdout.
-fn run_git_successfully(dir: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "git {args:?} failed in {}: {}",
-        dir.display(),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8_lossy(&output.stdout).trim().to_string()
 }
 
 /// Content of `build_info.yaml` from a packed plugin archive.
