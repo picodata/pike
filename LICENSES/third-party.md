@@ -33,7 +33,7 @@ text it uses.
 | anstyle-query | 1.1.6 | `MIT OR Apache-2.0` |
 | anyhow | 1.0.105 | `MIT OR Apache-2.0` |
 | base64 | 0.23.1 | `MIT OR Apache-2.0` |
-| bitflags | 2.13.2 | `MIT OR Apache-2.0` |
+| bitflags | 2.13.3 | `MIT OR Apache-2.0` |
 | block2 | 0.6.2 | `MIT` |
 | bytes | 1.12.2 | `MIT` |
 | cfg-if | 1.0.5 | `MIT OR Apache-2.0` |
@@ -60,7 +60,7 @@ text it uses.
 | equivalent | 1.0.3 | `Apache-2.0 OR MIT` |
 | errno | 0.3.15 | `MIT OR Apache-2.0` |
 | filetime | 0.2.30 | `MIT OR Apache-2.0` |
-| flate2 | 1.1.11 | `MIT OR Apache-2.0` |
+| flate2 | 1.2.0 | `MIT OR Apache-2.0` |
 | fnv | 1.0.7 | `Apache-2.0  OR  MIT` |
 | fs_extra | 1.3.0 | `MIT` |
 | futures-core | 0.3.34 | `MIT OR Apache-2.0` |
@@ -95,7 +95,7 @@ text it uses.
 | picodata-pike | 6.2.2 | `BSD-2-Clause` |
 | pin-project-lite | 0.2.19 | `Apache-2.0 OR MIT` |
 | proc-macro-crate | 3.5.0 | `MIT OR Apache-2.0` |
-| proc-macro2 | 1.0.107 | `MIT OR Apache-2.0` |
+| proc-macro2 | 1.0.113 | `MIT OR Apache-2.0` |
 | procfs | 0.18.0 | `MIT OR Apache-2.0` |
 | procfs-core | 0.18.0 | `MIT OR Apache-2.0` |
 | quote | 1.0.47 | `MIT OR Apache-2.0` |
@@ -108,7 +108,7 @@ text it uses.
 | rstest | 0.29.1 | `MIT OR Apache-2.0` |
 | rstest_macros | 0.29.1 | `MIT OR Apache-2.0` |
 | rustc_version | 0.4.1 | `MIT OR Apache-2.0` |
-| rustix | 1.1.6 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` |
+| rustix | 1.1.7 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` |
 | ryu | 1.0.23 | `Apache-2.0 OR BSL-1.0` |
 | semver | 1.0.28 | `MIT OR Apache-2.0` |
 | serde | 1.0.230 | `MIT OR Apache-2.0` |
@@ -121,7 +121,7 @@ text it uses.
 | simd-adler32 | 0.3.10 | `MIT` |
 | strsim | 0.11.1 | `MIT` |
 | syn | 2.0.119 | `MIT OR Apache-2.0` |
-| syn | 3.0.10 | `MIT OR Apache-2.0` |
+| syn | 3.0.12 | `MIT OR Apache-2.0` |
 | tar | 0.4.47 | `MIT OR Apache-2.0` |
 | terminal_size | 0.4.4 | `MIT OR Apache-2.0` |
 | toml | 1.2.3+spec-1.1.0 | `MIT OR Apache-2.0` |
@@ -131,8 +131,8 @@ text it uses.
 | toml_writer | 1.2.0+spec-1.1.0 | `MIT OR Apache-2.0` |
 | unicode-ident | 1.0.27 | `(MIT OR Apache-2.0) AND Unicode-3.0` |
 | unsafe-libyaml-norway | 0.2.15 | `MIT` |
-| ureq | 3.6.0 | `MIT OR Apache-2.0` |
-| ureq-proto | 0.7.2 | `MIT OR Apache-2.0` |
+| ureq | 3.6.1 | `MIT OR Apache-2.0` |
+| ureq-proto | 0.7.3 | `MIT OR Apache-2.0` |
 | utf8-zero | 0.8.1 | `MIT OR Apache-2.0` |
 | utf8parse | 0.2.2 | `Apache-2.0 OR MIT` |
 | winnow | 1.0.5 | `MIT` |
@@ -175,7 +175,7 @@ OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 Used by:
 
-- ureq-proto 0.7.2
+- ureq-proto 0.7.3
 
 ```text
 
@@ -388,7 +388,7 @@ Used by:
 Used by:
 
 - linux-raw-sys 0.12.1
-- rustix 1.1.6
+- rustix 1.1.7
 
 ```text
 
@@ -833,7 +833,7 @@ Used by:
 
 - constcat 0.6.1
 - minijinja 3.1.0
-- ureq 3.6.0
+- ureq 3.6.1
 
 ```text
                                  Apache License
@@ -2129,12 +2129,12 @@ limitations under the License.
 Used by:
 
 - base64 0.23.1
-- bitflags 2.13.2
+- bitflags 2.13.3
 - cfg-if 1.0.5
 - equivalent 1.0.3
 - errno 0.3.15
 - filetime 0.2.30
-- flate2 1.1.11
+- flate2 1.2.0
 - fnv 1.0.7
 - futures-timer 3.0.4
 - glob 0.3.4
@@ -2150,7 +2150,7 @@ Used by:
 - regex-syntax 0.8.12
 - regex 1.13.2
 - rustc_version 0.4.1
-- rustix 1.1.6
+- rustix 1.1.7
 - tar 0.4.47
 - xattr 1.7.0
 
@@ -3201,7 +3201,7 @@ Used by:
 - libc 0.2.192
 - miniz_oxide 0.9.1
 - pin-project-lite 0.2.19
-- proc-macro2 1.0.107
+- proc-macro2 1.0.113
 - quote 1.0.47
 - rand 0.10.5
 - relative-path 1.9.3
@@ -3214,7 +3214,7 @@ Used by:
 - serde_json 1.0.157
 - serde_norway 0.9.42
 - syn 2.0.119
-- syn 3.0.10
+- syn 3.0.12
 - unicode-ident 1.0.27
 - utf8-zero 0.8.1
 - utf8parse 0.2.2
