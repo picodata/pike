@@ -16,7 +16,6 @@ pub use picodata::{
 use constcat::concat;
 use flate2::bufread::GzDecoder;
 use log::info;
-use regex::Regex;
 use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{self, BufReader, Write};
@@ -247,7 +246,7 @@ where
         .collect::<Vec<_>>();
 
     pike(args).current_dir(init_params.working_dir).run_ok();
-    set_current_version_of_pike(&init_params.plugin_path);
+    use_local_pike(&init_params.plugin_path);
 
     // Ensure that directory for plugin build artifacts does exist
     let shared_target_path = init_params.shared_target_path;
@@ -456,16 +455,17 @@ pub fn run_cluster(
     Ok(cluster_handle)
 }
 
-fn set_current_version_of_pike(plugin_path: &Path) {
+// A workspace-level patch also covers members created later by `plugin add`.
+pub fn use_local_pike(plugin_path: &Path) {
     let cargo_path = plugin_path.join("Cargo.toml");
-    let cargo_content = fs::read_to_string(&cargo_path).unwrap();
+    let mut manifest = fs::read_to_string(&cargo_path)
+        .unwrap()
+        .parse::<DocumentMut>()
+        .unwrap();
 
-    let re = Regex::new(r"picodata-pike =.*").unwrap();
-    let updated = re.replace_all(&cargo_content, r#"picodata-pike = { path = "../../.." }"#);
-
-    if updated != cargo_content {
-        fs::write(cargo_path, updated.as_bytes()).unwrap();
-    }
+    manifest["patch"]["crates-io"]["picodata-pike"]["path"] =
+        toml_edit::value(env!("CARGO_MANIFEST_DIR"));
+    fs::write(cargo_path, manifest.to_string()).unwrap();
 }
 
 /// Content of `build_info.yaml` from a packed plugin archive.
