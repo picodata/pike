@@ -18,6 +18,7 @@
     - [Пример запуска внешнего плагина](#пример-запуска-внешнего-плагина)
   - [`stop`](#stop)
   - [`expel`](#expel)
+  - [`switchover`](#switchover)
   - [`status`](#status)
     - [`instances`](#instances)
   - [`enter`](#enter)
