@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [UNRELEASED]
 
+## [6.3.0]
+
 ### Added
 
 - Add `pike switchover` command and `cluster::switchover` API to switchover replicaset from the cluster
