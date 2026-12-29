@@ -1,6 +1,6 @@
 mod helpers;
 
-use helpers::{init_plugin, pike};
+use helpers::{init_plugin, pike, use_local_pike};
 use std::{fs, path::Path, process::Command};
 
 #[test]
@@ -45,6 +45,7 @@ fn test_plugin_run_tests() {
     let plugin_path = tmp_test_dir.join("plugin-template-tests");
 
     pike(["plugin", "new", plugin_path.to_str().unwrap()]).run_ok();
+    use_local_pike(&plugin_path);
 
     let output = Command::new("cargo")
         .arg("test")
