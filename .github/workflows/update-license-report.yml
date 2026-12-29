@@ -9,9 +9,18 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: read
+    outputs:
+      head_sha: ${{ steps.head.outputs.sha }}
     concurrency:
       group: license-report-${{ github.event.pull_request.number }}
     steps:
+      # fetch-metadata expects a single Dependabot commit, before any report update.
+      - name: Verify the Dependabot update
+        if: github.actor == 'dependabot[bot]'
+        uses: dependabot/fetch-metadata@v1.1.1
+        with:
+          github-token: ${{ github.token }}
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
@@ -39,3 +48,26 @@ jobs:
           git commit -m 'chore: update third-party licenses'
           # The update is a child of the checked-out SHA. Reject any intervening branch changes.
           git push --force-with-lease="$ref:$PR_SHA" origin "HEAD:$ref"
+      - name: Record the commit with the current license report
+        id: head
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  dependabot:
+    needs: update
+    if: github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ needs.update.outputs.head_sha }}
+    steps:
+      - name: Approve the Dependabot update
+        run: |
+          gh api "repos/$GH_REPO/pulls/$PR_NUMBER/reviews" --silent \
+            -f event=APPROVE -f commit_id="$HEAD_SHA"
+      - name: Enable auto-merge for the reviewed commit
+        run: gh pr merge "$PR_NUMBER" --auto --squash --match-head-commit "$HEAD_SHA"
