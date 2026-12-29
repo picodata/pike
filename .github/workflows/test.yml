@@ -10,7 +10,8 @@ jobs:
   pre_job:
     runs-on: ubuntu-latest
     outputs:
-      should_skip: ${{ steps.skip_check.outputs.should_skip }}
+      should_skip: ${{ steps.reuse.outputs.verified == 'true' || steps.skip_check.outputs.should_skip == 'true' }}
+      verified: ${{ steps.reuse.outputs.verified }}
       release_version: ${{ steps.release_version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
@@ -25,6 +26,18 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: python3 .github/scripts/release.py detect "$BEFORE" >> "$GITHUB_OUTPUT"
+      - name: Find a tested release tree
+        if: steps.release_version.outputs.version != ''
+        id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release_version.outputs.version }}
+        run: |
+          if bash .github/scripts/reuse-release-checks.sh; then
+            echo "verified=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Running fresh checks for the release."
+          fi
       - id: skip_check
         if: steps.release_version.outputs.version == ''
         uses: fkirc/skip-duplicate-actions@master
@@ -38,7 +51,8 @@ jobs:
     if: ${{ needs.pre_job.outputs.should_skip != 'true' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out ${{ github.sha }}
+        uses: actions/checkout@v4
       - uses: actions/cache@v4
         with:
           path: |
@@ -83,7 +97,8 @@ jobs:
       image: docker.binary.picodata.io/picodata:26.2.1
       options: --user root
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out ${{ github.sha }}
+        uses: actions/checkout@v4
       - uses: actions/cache@v4
         with:
           path: |
@@ -104,7 +119,13 @@ jobs:
 
   release:
     needs: [pre_job, lint_check, tests]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.pre_job.outputs.release_version != ''
+    if: >-
+      !cancelled() && needs.pre_job.result == 'success' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/master' &&
+      needs.pre_job.outputs.release_version != '' &&
+      ((needs.lint_check.result == 'success' && needs.tests.result == 'success') ||
+       (needs.pre_job.outputs.verified == 'true' &&
+        needs.lint_check.result == 'skipped' && needs.tests.result == 'skipped'))
     permissions:
       contents: write
       pull-requests: read
