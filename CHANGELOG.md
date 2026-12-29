@@ -6,10 +6,6 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [UNRELEASED]
 
-### Fixed
-
-- Update the third-party license report before automatically merging Dependabot PRs
-
 ## [6.2.2]
 
 ### Fixed
