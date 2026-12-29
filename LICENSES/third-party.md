@@ -82,7 +82,7 @@ text it uses.
 | itoa | 1.0.19 | `MIT OR Apache-2.0` |
 | jiff | 1.1.1 | `Unlicense OR MIT` |
 | jiff-core | 1.1.1 | `Unlicense OR MIT` |
-| libc | 0.2.191 | `MIT OR Apache-2.0` |
+| libc | 0.2.192 | `MIT OR Apache-2.0` |
 | linux-raw-sys | 0.12.1 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` |
 | log | 0.4.35 | `MIT OR Apache-2.0` |
 | memchr | 2.8.4 | `Unlicense OR MIT` |
@@ -3198,7 +3198,7 @@ Used by:
 - dispatch2 0.3.1
 - ident_case 1.0.1
 - itoa 1.0.19
-- libc 0.2.191
+- libc 0.2.192
 - miniz_oxide 0.9.1
 - pin-project-lite 0.2.19
 - proc-macro2 1.0.107
