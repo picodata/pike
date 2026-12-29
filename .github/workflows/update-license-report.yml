@@ -12,10 +12,10 @@ jobs:
     concurrency:
       group: license-report-${{ github.event.pull_request.number }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the same merge commit as lint_check
+        uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          token: ${{ secrets.LICENSE_REPORT_TOKEN || github.token }}
+          persist-credentials: false
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           cache: false
@@ -23,12 +23,26 @@ jobs:
         with:
           tool: cargo-about@0.9.3
       - name: Generate the license report
-        run: cargo about generate LICENSES/third-party.hbs --all-features --locked --threshold 0.85 --fail -o LICENSES/third-party.md
+        id: report
+        run: |
+          report="$RUNNER_TEMP/third-party.md"
+          cargo about generate LICENSES/third-party.hbs --all-features --locked --threshold 0.85 --fail -o "$report"
+          if ! cmp -s LICENSES/third-party.md "$report"; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check out the PR head as the parent of the report commit
+        if: steps.report.outputs.changed == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          token: ${{ secrets.LICENSE_REPORT_TOKEN || github.token }}
       - name: Commit the updated license report
+        if: steps.report.outputs.changed == 'true'
         env:
           PR_BRANCH: ${{ github.event.pull_request.head.ref }}
           PR_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          cp "$RUNNER_TEMP/third-party.md" LICENSES/third-party.md
           if [[ -z $(git status --porcelain -- LICENSES/third-party.md) ]]; then
             exit 0
           fi
